@@ -1159,6 +1159,8 @@ export {
 } from './utils/optrace';
 export type { OpTraceLevel } from './utils/optrace';
 
+export type { IngestSummaryV1 } from './diagnostics/ingestSummary';
+export { INGEST_SUMMARY_SCHEMA, isIngestSummaryV1 } from './diagnostics/ingestSummary';
 export { submitReport } from './diagnostics/submitReport';
 export type { ReportPrefill } from './diagnostics/submitReport';
 export { buildErrorReportContext } from './diagnostics/errorReportContext';
