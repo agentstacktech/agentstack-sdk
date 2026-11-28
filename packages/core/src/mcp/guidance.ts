@@ -263,7 +263,7 @@ export interface McpSessionSetupLadderPhase {
 
 /** Mandatory session order (auth → project → context → work). Parity with ``session_setup_ladder_steps``. */
 export function sessionSetupLadderPhases(): McpSessionSetupLadderPhase[] {
-                                                                                                                                                                                                                                                                                                                                                        return [
+                                                                                                                                                                                                                                                                                                                                                          return [
     { phase: 1, id: 'authenticate', title: 'Authenticate' },
     { phase: 2, id: 'project', title: 'Select or create project', recipeId: 'mcp_session_setup' },
     { phase: 3, id: 'bind_context', title: 'Bind context.project_id' },
@@ -294,7 +294,7 @@ export interface McpClosedLoopLadderStep {
 
 /** Parity with onboarding bundle ``closed_loop_ladder``. */
 export function closedLoopLadderSteps(): McpClosedLoopLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                  return [
+                                                                                                                                                                                                                                                                                                                                                                                                    return [
     {
       step: 0,
       stepId: 'session',
@@ -398,8 +398,7 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   role_mismatch: "work_next handoff=true node_id=… — do not retry same agent",
   specialization_mismatch: "work_next handoff=true — follow recovery.next_actions",
   capability_mismatch: "agents.ensure_agent create=false (H5) then create=true, or plan_propose mode=repair_plan",
-  verification_failed:
-    'agents.plan_recovery_scan → plan_propose mode=repair_plan (skip repair when meta.blocked_reason=terminal)',
+  verification_failed: "agents.plan_recovery_scan → plan_propose mode=repair_plan",
   fully_provisionable: "ensure_agent create=false (H5) then create=true (preferred over create_from_template)",
   generation_fork_required: "auto_generation_mode on — call generation.fork (or omit env_uuid for MCP auto-fork), then retry with env_uuid from receipt on home=project",
   work_next_hydrate_failed: "Work-graph hydrate failed — run agents.work_next with repair=true and detail=compact; on preflight failures narrow batch targets; on discovery failures narrow scope or defer hydrate.",
@@ -613,20 +612,9 @@ export const WORK_GRAPH_WHEN_BLOCKED_LOCALES = {
     "pt-BR": "Plano bloqueado — agents.plan_propose mode=decompose_node ou plan_process_backlog primeiro",
   },
   "verification_failed": {
-    "en-US":
-      "Verification failed — agents.plan_recovery_scan → plan_propose mode=repair_plan; no repair when meta.blocked_reason=terminal",
-    "ru-RU":
-      "Верификация не прошла — plan_recovery_scan → repair_plan; без repair при meta.blocked_reason=terminal",
-    "pt-BR":
-      "Verificação falhou — plan_recovery_scan → repair_plan; sem repair com meta.blocked_reason=terminal",
-  },
-  terminal: {
-    'en-US':
-      'Node terminal — agents.work_next to another leaf; no plan_claim or repair_plan on completed/cancelled',
-    'ru-RU':
-      'Узел terminal — agents.work_next на другой лист; без plan_claim и repair_plan',
-    'pt-BR':
-      'Nó terminal — agents.work_next outro leaf; sem plan_claim ou repair_plan',
+    "en-US": "Verification failed — agents.plan_recovery_scan → plan_propose mode=repair_plan",
+    "ru-RU": "Верификация не прошла — agents.plan_recovery_scan → plan_propose mode=repair_plan",
+    "pt-BR": "Verificação falhou — agents.plan_recovery_scan → plan_propose mode=repair_plan",
   },
   "wip_full": {
     "en-US": "WIP cap — complete/release in_progress claims; agents.plan_get then retry plan_claim",
@@ -823,7 +811,7 @@ export function httpBootstrapLadderSteps(apiBase = ''): McpHttpBootstrapLadderSt
 
 /** Parity with onboarding bundle ``discovery_ladder`` (relative paths). */
 export function discoveryLadderSteps(): McpDiscoveryLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                        return [
+                                                                                                                                                                                                                                                                                                                                                          return [
     {
       step: 0,
       label: 'Session probe',
