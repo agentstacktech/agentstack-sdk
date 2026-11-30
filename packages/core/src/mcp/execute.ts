@@ -54,6 +54,8 @@ export interface McpExecuteOptions {
   stopOnError?: boolean;
   timeoutMs?: number;
   maxAttempts?: number;
+  /** Abort client-side waiting/retries; this does not cancel an accepted server job. */
+  signal?: AbortSignal;
   /** JSON-RPC tools/call name; read tool sets server-side read-only guard. */
   mcpTool?: 'agentstack.execute' | 'agentstack.read';
 }
@@ -239,6 +241,12 @@ export interface McpExecuteResult {
   agent_os?: AgentOsCard;
   error?: string;
   status?: number;
+  /** The caller aborted while this request was in flight. */
+  aborted?: boolean;
+  /** A dispatched request may have committed before its response was lost. */
+  outcome_unknown?: boolean;
+  /** Caller-owned key for reconciling an ambiguous execute result. */
+  idempotency_key?: string;
   error_code?: string;
   workflow_status?: string;
   partial_success?: boolean;
@@ -374,8 +382,43 @@ function isServerBusy(payload: unknown, status?: number): boolean {
   return text.includes('server_busy');
 }
 
-async function sleep(ms: number): Promise<void> {
-  await new Promise((r) => setTimeout(r, ms));
+async function sleep(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return false;
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout>;
+    const cleanup = () => signal?.removeEventListener('abort', onAbort);
+    const onAbort = () => {
+      clearTimeout(timer);
+      cleanup();
+      resolve(false);
+    };
+    timer = setTimeout(() => {
+      cleanup();
+      resolve(true);
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+  });
+}
+
+function abortedExecuteResult(
+  outcomeUnknown: boolean,
+  raw: unknown,
+  status?: number,
+  idempotencyKey?: string,
+): McpExecuteResult {
+  const error = 'mcp_execute_aborted';
+  return {
+    ok: false,
+    results: [],
+    raw: raw ?? { error, outcome_unknown: outcomeUnknown },
+    status,
+    error,
+    error_code: error,
+    aborted: true,
+    outcome_unknown: outcomeUnknown,
+    ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+  };
 }
 
 /**
@@ -440,12 +483,33 @@ export async function mcpExecute(
   let delayMs = 1000;
   let lastRaw: unknown = null;
   let lastStatus: number | undefined;
+  let outcomeUnknown = false;
+  const stableIdempotencyKey = String(effectiveOpts.idempotencyKey ?? '').trim();
+  // The server only deduplicates a key while its job is active. A terminal job
+  // can be enqueued again with the same key, so a lost response is never safe
+  // to replay for writes, even when the caller supplied an idempotency key.
+  const ambiguousRetrySafe = mcpTool === 'agentstack.read';
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (opts.signal?.aborted) {
+      return abortedExecuteResult(
+        outcomeUnknown,
+        lastRaw,
+        lastStatus,
+        stableIdempotencyKey,
+      );
+    }
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const abortFromCaller = () => controller?.abort();
+    if (opts.signal?.aborted) {
+      controller?.abort();
+    } else {
+      opts.signal?.addEventListener('abort', abortFromCaller, { once: true });
+    }
     const timer = controller
       ? setTimeout(() => controller.abort(), requestTimeoutMs)
       : null;
+    let requestDispatched = false;
     try {
       const headers: Record<string, string> = {
         Authorization: `Bearer ${effectiveOpts.token}`,
@@ -459,16 +523,105 @@ export async function mcpExecute(
       if (locale) {
         headers['Accept-Language'] = locale;
       }
+      if (opts.signal?.aborted) {
+        return abortedExecuteResult(
+          outcomeUnknown,
+          lastRaw,
+          lastStatus,
+          stableIdempotencyKey,
+        );
+      }
+      requestDispatched = true;
       const res = await fetch(opts.mcpUrl, {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
-        signal: controller?.signal,
+        signal: controller?.signal ?? opts.signal,
       });
       lastStatus = res.status;
-      lastRaw = await res.json().catch(() => ({}));
-      if (isServerBusy(lastRaw, res.status) && attempt < maxAttempts - 1) {
-        await sleep(delayMs);
+      let responseParseFailed = false;
+      lastRaw = await res.json().catch((err: unknown) => {
+        if (opts.signal?.aborted) throw err;
+        responseParseFailed = true;
+        return {};
+      });
+      if (responseParseFailed && mcpTool !== 'agentstack.read') {
+        const raw = {
+          error: 'mcp_execute_response_unreadable',
+          outcome_unknown: true,
+          ...(stableIdempotencyKey ? { idempotency_key: stableIdempotencyKey } : {}),
+        };
+        return {
+          ok: false,
+          results: [],
+          raw,
+          status: res.status,
+          error: 'mcp_execute_outcome_unknown',
+          error_code: 'mcp_execute_outcome_unknown',
+          outcome_unknown: true,
+          ...(stableIdempotencyKey ? { idempotency_key: stableIdempotencyKey } : {}),
+        };
+      }
+      if (responseParseFailed) {
+        if (attempt < maxAttempts - 1) {
+          if (!(await sleep(delayMs, opts.signal))) {
+            return abortedExecuteResult(
+              false,
+              lastRaw,
+              lastStatus,
+              stableIdempotencyKey,
+            );
+          }
+          delayMs = Math.min(delayMs * 2, 30_000);
+          continue;
+        }
+        return {
+          ok: false,
+          results: [],
+          raw: { error: 'mcp_execute_response_unreadable' },
+          status: res.status,
+          error: 'mcp_execute_response_unreadable',
+          error_code: 'mcp_execute_response_unreadable',
+        };
+      }
+      if (isServerBusy(lastRaw, res.status)) {
+        if (!ambiguousRetrySafe) {
+          const raw = {
+            ...(lastRaw && typeof lastRaw === 'object'
+              ? (lastRaw as Record<string, unknown>)
+              : { response: lastRaw }),
+            outcome_unknown: true,
+            ...(stableIdempotencyKey ? { idempotency_key: stableIdempotencyKey } : {}),
+          };
+          return {
+            ok: false,
+            results: [],
+            raw,
+            status: res.status,
+            error: 'mcp_execute_outcome_unknown',
+            error_code: 'mcp_execute_outcome_unknown',
+            outcome_unknown: true,
+            ...(stableIdempotencyKey ? { idempotency_key: stableIdempotencyKey } : {}),
+          };
+        }
+        if (attempt >= maxAttempts - 1) {
+          return {
+            ok: false,
+            results: [],
+            raw: lastRaw,
+            status: res.status,
+            error: 'mcp_server_busy',
+            error_code: 'mcp_server_busy',
+          };
+        }
+        if (!(await sleep(delayMs, opts.signal))) {
+          return abortedExecuteResult(
+            outcomeUnknown,
+            lastRaw,
+            lastStatus,
+            stableIdempotencyKey,
+          );
+        }
         delayMs = Math.min(delayMs * 2, 30_000);
         continue;
       }
@@ -490,21 +643,64 @@ export async function mcpExecute(
         status: res.status,
         error: ok ? undefined : summarizeError(lastRaw, results),
         ...batchMeta,
+        ...(stableIdempotencyKey ? { idempotency_key: stableIdempotencyKey } : {}),
       };
     } catch (err) {
-      lastRaw = { error: err instanceof Error ? err.message : String(err) };
+      if (opts.signal?.aborted) {
+        return abortedExecuteResult(
+          outcomeUnknown || (requestDispatched && mcpTool !== 'agentstack.read'),
+          lastRaw,
+          lastStatus,
+          stableIdempotencyKey,
+        );
+      }
+      const cause = err instanceof Error ? err.message : String(err);
+      outcomeUnknown ||= requestDispatched && !ambiguousRetrySafe;
+      lastRaw = {
+        error: cause,
+        ...(outcomeUnknown ? { outcome_unknown: true } : {}),
+        ...(stableIdempotencyKey ? { idempotency_key: stableIdempotencyKey } : {}),
+      };
+      if (requestDispatched && !ambiguousRetrySafe) {
+        return {
+          ok: false,
+          results: [],
+          raw: lastRaw,
+          status: lastStatus,
+          error: 'mcp_execute_outcome_unknown',
+          error_code: 'mcp_execute_outcome_unknown',
+          outcome_unknown: true,
+          ...(stableIdempotencyKey ? { idempotency_key: stableIdempotencyKey } : {}),
+        };
+      }
       if (attempt >= maxAttempts - 1) {
         return {
           ok: false,
           results: [],
           raw: lastRaw,
-          error: err instanceof Error ? err.message : String(err),
+          status: lastStatus,
+          error: outcomeUnknown ? 'mcp_execute_outcome_unknown' : cause,
+          ...(outcomeUnknown
+            ? {
+                error_code: 'mcp_execute_outcome_unknown',
+                outcome_unknown: true,
+                ...(stableIdempotencyKey ? { idempotency_key: stableIdempotencyKey } : {}),
+              }
+            : { error_code: 'mcp_execute_failed' }),
         };
       }
-      await sleep(delayMs);
+      if (!(await sleep(delayMs, opts.signal))) {
+        return abortedExecuteResult(
+          outcomeUnknown,
+          lastRaw,
+          lastStatus,
+          stableIdempotencyKey,
+        );
+      }
       delayMs = Math.min(delayMs * 2, 30_000);
     } finally {
       if (timer) clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', abortFromCaller);
     }
   }
 

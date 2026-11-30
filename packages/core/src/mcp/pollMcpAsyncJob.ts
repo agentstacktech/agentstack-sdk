@@ -5,6 +5,32 @@ import { firstMcpBatchStep, listMcpBatchSteps, mcpStepData } from './batchStepDa
 
 const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
 
+function abortError(): DOMException {
+  return new DOMException('Aborted', 'AbortError');
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    const cleanup = () => signal?.removeEventListener('abort', onAbort);
+    const onAbort = () => {
+      clearTimeout(timer);
+      cleanup();
+      reject(abortError());
+    };
+    timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+  });
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
@@ -110,6 +136,7 @@ export function extractMcpJobTerminalStepData(
 export type McpAsyncJobPollClient = (
   action: string,
   params: Record<string, unknown>,
+  signal?: AbortSignal,
 ) => Promise<unknown>;
 
 export type PollMcpAsyncJobOptions = {
@@ -131,9 +158,9 @@ export async function pollMcpAsyncJobUntilTerminal(
 
   for (let i = 0; i < max; i += 1) {
     if (opts.signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
+      throw abortError();
     }
-    const raw = await opts.client('discovery.job_status', { job_id: opts.jobId });
+    const raw = await opts.client('discovery.job_status', { job_id: opts.jobId }, opts.signal);
     const row = asRecord(raw) ?? {};
     const data = unwrapMcpJobStatusRecord(row);
     last = data;
@@ -142,8 +169,23 @@ export async function pollMcpAsyncJobUntilTerminal(
     if (TERMINAL.has(status)) {
       return { ...data, status, job_id: opts.jobId, error: data.error };
     }
-    await new Promise((r) => setTimeout(r, delayMs));
+    await sleep(delayMs, opts.signal);
     delayMs = Math.min(Math.round(delayMs * 1.25), 10_000);
   }
-  return last;
+  const status = String(last.status ?? 'queued').toLowerCase();
+  return {
+    ...last,
+    job_id: opts.jobId,
+    status,
+    ok: false,
+    pending: true,
+    pending_timeout: true,
+    terminal: false,
+    poll_state: 'pending_timeout',
+    error_code: 'async_job_poll_timeout',
+    resume: {
+      action: 'discovery.job_status',
+      params: { job_id: opts.jobId },
+    },
+  };
 }

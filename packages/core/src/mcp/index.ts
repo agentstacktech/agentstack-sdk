@@ -282,6 +282,7 @@ export class AgentMcp {
       stopOnError: overrides?.stopOnError,
       timeoutMs: overrides?.timeoutMs,
       maxAttempts: overrides?.maxAttempts,
+      signal: overrides?.signal,
       async: overrides?.async,
       mcpTool: overrides?.mcpTool,
     });
