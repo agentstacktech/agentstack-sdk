@@ -4,6 +4,7 @@
 import type { HTTPClient } from '../client/http-client';
 
 import { mcpExecute, type McpStep } from '../mcp/execute';
+import { mcpStepData, mcpStepFailed } from '../mcp/batchStepData';
 import { resolveMcpUrl } from '../mcp/urls';
 
 import { parseJournalBuildReceipt, type JournalBuildReceipt } from './journalBuildReceipt';
@@ -32,13 +33,11 @@ async function mcpHostingStep<T>(
     stopOnError: true,
     mcpTool,
   });
-  const step = envelope.steps?.[0];
-  const result = step?.result as Record<string, unknown> | undefined;
-  const data =
-    (result?.data as T | undefined) ??
-    (result?.ok === true && result?.data !== undefined ? (result.data as T) : undefined) ??
-    (result as T | undefined);
-  return data as T;
+  const step = envelope.results[0];
+  if (!envelope.ok || mcpStepFailed(step)) {
+    throw new Error(step?.error || envelope.error || envelope.error_code || 'hosting.gitJournal: MCP step failed');
+  }
+  return mcpStepData(step) as T;
 }
 
 export type HostingDevBuildRow = {

@@ -58,7 +58,12 @@ export type NeuralGraphGeneHeatSample = {
   genetic_tag: string;
   key: string;
   score: number;
+  /** Compatibility scalar; use per-source evidence for unit-aware inspection. */
   raw: number;
+  /** Source-local normalized values used in the cross-source mean. */
+  source_scores?: Record<string, number>;
+  /** Original values grouped by source and metric, in their native units. */
+  source_evidence?: Record<string, Record<string, number>>;
 };
 
 export type NeuralGraphOrganismCell = {
@@ -102,7 +107,10 @@ export type NeuralGraphOrganIndex = {
   mutation_category?: string | null;
 };
 
-/** Full Visualizer Gen2 BFF payload from GET /api/diagnostics/neural-graph. */
+/**
+ * Full Visualizer Gen2 BFF payload from GET /api/diagnostics/neural-graph.
+ * GHTP heat and scope-plane contract: `shared.diagnostics.gene_heat.gen1`.
+ */
 export type NeuralGraphData = {
   worker_id?: string;
   heat_meta?: NeuralGraphHeatMeta;
@@ -134,6 +142,12 @@ export type NeuralGraphData = {
   };
   gene_heat?: {
     samples?: NeuralGraphGeneHeatSample[];
+    project_id?: number | null;
+    normalization?: {
+      method?: string;
+      active_sources?: string[];
+      source_units?: Record<string, string>;
+    };
     adoption_hints?: Array<{
       genetic_tag: string;
       score: number;
@@ -145,6 +159,7 @@ export type NeuralGraphData = {
   scope_heat?: {
     samples?: NeuralGraphGeneHeatSample[];
     plane?: string;
+    project_id?: number;
     note?: string;
     raw?: number;
   };
@@ -152,6 +167,7 @@ export type NeuralGraphData = {
   hot_region_hints?: Array<{
     genetic_tag: string;
     score: number;
+    plane?: 'gene' | 'scope';
     status: 'warm' | 'cold' | 'pending';
     paths: string[];
   }>;
@@ -159,6 +175,10 @@ export type NeuralGraphData = {
     top_tokens?: Array<{ key: string; kind?: string; value?: string; count: number }>;
     binding_count?: number;
     token_count?: number;
+    posting_count?: number;
+    eviction_count?: number;
+    /** Process-local max epoch observed across GTPI bindings/invalidations. */
+    last_epoch?: number;
     worker_id?: string;
     note?: string;
   };

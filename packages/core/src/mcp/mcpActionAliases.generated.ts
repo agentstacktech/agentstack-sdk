@@ -105,6 +105,7 @@ export const MCP_ACTION_ALIASES: Record<string, string> = {
   "diagnostics.report.list": "diagnostics.report_list",
   "diagnostics.report_append": "diagnostics.report_attach",
   "diagnostics.reports.append": "diagnostics.report_attach",
+  "diagnostics.reports.get": "diagnostics.report_get",
   "diagnostics.reports.list": "diagnostics.report_list",
   "discovery.action": "discovery.describe",
   "discovery.action_info": "discovery.describe",

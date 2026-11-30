@@ -28,6 +28,7 @@
 
 | Genetic tag | Child AI_INDEX | Scope |
 |-------------|----------------|-------|
+| `shared.diagnostics.gene_heat.gen1` | [packages/core/src/diagnostics/neuralGraph.ts](packages/core/src/diagnostics/neuralGraph.ts) | Neural Graph BFF DTO; global vs project-scope heat planes and plane-tagged hot-region hints |
 | `repo.platform.sdk.agent_protocol.gen1` | [packages/core/src/protocol/AI_INDEX.md](packages/core/src/protocol/AI_INDEX.md) | `sdk.protocol` — REST, protein bus, snapshots |
 | `sdk.react.query.gen1` | [packages/react/AI_INDEX.md](packages/react/AI_INDEX.md) | React hooks, TanStack Query + SDK mutations |
 | `sdk.economy.gen1` | [packages/core/src/economy/AI_INDEX.md](packages/core/src/economy/AI_INDEX.md) | AgentNet economy clients and recipes |
