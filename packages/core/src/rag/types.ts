@@ -88,21 +88,59 @@ export type RagHealthSnapshot = {
   project_id?: number;
   collections_count?: number;
   total_chunks?: number;
-  integrity_issues?: number;
+  total_chunks_status?: 'verified' | 'manifest_unverified' | 'partial_unknown' | 'unknown' | string;
+  chunk_counts_unknown_collections?: number;
+  collection_limit_reached?: boolean;
+  chunk_count_integrity_issues?: number;
+  collections?: Array<{
+    collection_id?: string;
+    name?: string;
+    chunk_count?: number | null;
+    manifest_chunk_count?: number | null;
+    chunk_count_source?: 'storage_sqlite' | 'manifest' | 'unknown' | string;
+    chunk_count_status?: 'verified' | 'manifest_unverified' | 'unknown' | string;
+    manifest_chunk_count_mismatch?: boolean | null;
+  }>;
+  integrity_check_status?: 'not_requested' | 'not_applicable' | 'complete' | string;
+  integrity_issues?: number | null;
+  historical_failure_count?: number;
+  historical_failure_scope?: string;
+  platform_historical_failure_count?: number;
+  queue_stats_scope?: 'not_included' | 'platform' | string;
   embedding_credentials_ready?: boolean | null;
   embedding_quota_ok?: boolean | null;
   embedding_provider?: string | null;
   embed_circuit_state?: string | null;
   embed_last_error_code?: string | null;
   embed_last_probe_at?: string | null;
+  health_status?: 'healthy' | 'degraded' | 'unknown' | string;
   index_integrity?: Array<{
     collection_id?: string;
     name?: string;
-    chunk_count?: number;
+    chunk_count?: number | null;
     manifest_sha256?: string | null;
     sha256_ok?: boolean | null;
+    manifest_chunk_count?: number | null;
+    chunk_count_source?: 'storage_sqlite' | 'manifest' | 'unknown' | string;
+    chunk_count_status?: 'verified' | 'manifest_unverified' | 'unknown' | string;
+    manifest_chunk_count_mismatch?: boolean | null;
   }>;
   ingest_queue?: Record<string, number>;
+  delete_queue?: Record<string, number>;
+  queue_stats_available?: boolean;
+  queue_health?: {
+    scope?: 'platform' | string;
+    available?: boolean;
+    ingest_available?: boolean;
+    delete_available?: boolean;
+    ingest_error_code?: string | null;
+    delete_error_code?: string | null;
+    ingest_queued?: number | null;
+    ingest_running?: number | null;
+    delete_queued?: number | null;
+    delete_running?: number | null;
+    terminal_total?: number | null;
+  };
 };
 
 export type RagIngestJobStatus = {

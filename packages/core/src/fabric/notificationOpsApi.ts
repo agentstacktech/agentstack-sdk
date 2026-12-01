@@ -18,6 +18,8 @@ export type FabricNotificationOpsStatus = {
   public_origin?: string | null;
   digest_queue?: string;
   digest_queue_stats?: Record<string, number>;
+  digest_queue_stats_available?: boolean;
+  digest_queue_stats_error_code?: string | null;
   notification_pipeline?: Record<string, number>;
   pipeline_stage_labels?: Record<string, string>;
   notifications_by_type?: Record<string, number>;
@@ -80,6 +82,8 @@ export async function getFabricNotificationOpsStatus(
     public_origin: data.public_origin,
     digest_queue: data.digest_queue,
     digest_queue_stats: data.digest_queue_stats ?? {},
+    digest_queue_stats_available: data.digest_queue_stats_available,
+    digest_queue_stats_error_code: data.digest_queue_stats_error_code,
     notification_pipeline: data.notification_pipeline ?? {},
     pipeline_stage_labels: data.pipeline_stage_labels ?? {},
     notifications_by_type: data.notifications_by_type ?? {},
