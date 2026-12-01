@@ -187,9 +187,12 @@ export class HTTPClient extends SimpleEventEmitter {
   private apiKey: string | null = null;
   /** Last seen auth:session epoch from ``X-AgentStack-Cache-Epoch`` (Scale CFD-02). */
   private cacheEpoch: string | null = null;
+  /** API-key cache revision is a separate namespace from the session revision. */
+  private apiKeyCacheEpoch: string | null = null;
   /** Workspace switch fence. In-flight requests keep the generation they started with. */
   private activeSwitchGeneration = 0;
   private static readonly CACHE_EPOCH_HEADER = 'X-AgentStack-Cache-Epoch';
+  private static readonly API_KEY_CACHE_EPOCH_HEADER = 'X-AgentStack-Cache-Epoch-Auth-Api-Keys';
   private authStateStore: AuthStateStore;
   private isRefreshingToken: boolean = false; // Предотвращает бесконечные циклы refresh
   private purgeSessionInFlight = false;
@@ -1655,6 +1658,8 @@ export class HTTPClient extends SimpleEventEmitter {
           const retryHeaders = { ...headers };
           delete retryHeaders[HTTPClient.CACHE_EPOCH_HEADER];
           delete retryHeaders[HTTPClient.CACHE_EPOCH_HEADER.toLowerCase()];
+          delete retryHeaders[HTTPClient.API_KEY_CACHE_EPOCH_HEADER];
+          delete retryHeaders[HTTPClient.API_KEY_CACHE_EPOCH_HEADER.toLowerCase()];
           return this._executeRequest<T>(url, retryHeaders, {
             ...config,
             _epochRetry: true,
@@ -3320,7 +3325,7 @@ export class HTTPClient extends SimpleEventEmitter {
 
     // Очистка кэша
     this.clearCache();
-    this.cacheEpoch = null;
+    this.clearCacheEpoch();
 
     // Очистка proteinCache
     if (this.proteinCache) {
@@ -3563,6 +3568,12 @@ export class HTTPClient extends SimpleEventEmitter {
       if (raw != null && String(raw).trim() !== '') {
         this.cacheEpoch = String(raw).trim();
       }
+      const apiKeyRaw =
+        response.headers.get(HTTPClient.API_KEY_CACHE_EPOCH_HEADER) ||
+        response.headers.get(HTTPClient.API_KEY_CACHE_EPOCH_HEADER.toLowerCase());
+      if (apiKeyRaw != null && String(apiKeyRaw).trim() !== '') {
+        this.apiKeyCacheEpoch = String(apiKeyRaw).trim();
+      }
     } catch {
       // ignore
     }
@@ -3571,6 +3582,7 @@ export class HTTPClient extends SimpleEventEmitter {
   /** Clear client epoch (logout / auth reset). */
   public clearCacheEpoch(): void {
     this.cacheEpoch = null;
+    this.apiKeyCacheEpoch = null;
   }
 
   private buildHeaders(customHeaders: Record<string, string>, url?: string, config?: RequestConfig): Record<string, string> {
@@ -3616,6 +3628,14 @@ export class HTTPClient extends SimpleEventEmitter {
       !this.isInPostLoginGrace()
     ) {
       headers[HTTPClient.CACHE_EPOCH_HEADER] = this.cacheEpoch;
+    }
+
+    if (
+      this.apiKeyCacheEpoch &&
+      !headers[HTTPClient.API_KEY_CACHE_EPOCH_HEADER] &&
+      !headers[HTTPClient.API_KEY_CACHE_EPOCH_HEADER.toLowerCase()]
+    ) {
+      headers[HTTPClient.API_KEY_CACHE_EPOCH_HEADER] = this.apiKeyCacheEpoch;
     }
 
     // Debug logging (logger automatically disables in production)

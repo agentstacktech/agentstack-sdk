@@ -92,7 +92,7 @@ agentstack-unified-sdk/
 │   │   ├── src/
 │   │   │   ├── sdk.ts                 # ⭐ Main SDK class (AgentStackSDK)
 │   │   │   ├── client/
-│   │   │   │   └── http-client.ts     # HTTP client (retry, cache, metrics)
+│   │   │   │   └── http-client.ts     # HTTP client (retry, cache, metrics; session/API-key epochs stay namespaced)
 │   │   │   ├── modules/               # ⭐ SDK modules (13 modules!)
 │   │   │   │   ├── TabActivitySurface.ts  # ITabActivitySurface (tab visibility / relay poke)
 │   │   │   │   ├── AgentAuth.ts       # Authentication

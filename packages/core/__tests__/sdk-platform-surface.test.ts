@@ -44,6 +44,14 @@ describe('sdk.platform', () => {
     expect(m.domain.find((e) => e.id === 'docs')?.enabled).toBe(true);
   });
 
+  it('lazy gameData accessor throws when module gate is false', () => {
+    const sdk = new AgentStackSDK({
+      ...baseConfig,
+      modules: { gameData: false },
+    });
+    expect(() => sdk.gameData).toThrow(/gameData/);
+  });
+
   it('getModuleCatalog merges matrix with docRefs and accessPaths', () => {
     const sdk = new AgentStackSDK(baseConfig);
     const c = sdk.getModuleCatalog();

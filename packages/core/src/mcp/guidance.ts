@@ -913,7 +913,7 @@ export interface BuildMcpCatalogActionsUrlOptions {
 /**
  * Build GET /mcp/actions URL (default `schemas=public`; pass `hot: true` for hot schemas).
  * Delta: `since_etag` + `delta=1` — server may return `delta_fallback: revision_unknown` (full body).
- * Echo response header `X-AgentStack-Cache-Epoch` on subsequent catalog fetches after cache clear.
+ * Catalog revision is separate from auth cache epochs; use ETag/If-None-Match for conditional reads.
  */
 export function buildMcpCatalogActionsUrl(
   apiBase: string,

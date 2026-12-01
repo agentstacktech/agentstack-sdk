@@ -70,6 +70,7 @@ import { PageCompositionSystem } from './modules/PageCompositionSystem';
 import { GameDataSystem } from './modules/GameDataSystem';
 import { createStackScriptClient } from './stackscript';
 import { SDKConfig, AgentStackError } from './types';
+import { assertSdkModuleEnabled } from './sdkModuleGate';
 import { AuthStateStore } from './utils/auth-state';
 import { SimpleEventEmitter } from './utils/event-emitter';
 
@@ -309,11 +310,7 @@ export class AgentStackSDK extends SimpleEventEmitter {
 
   /** Page composition — lazy; throws when `SDKConfig.modules.pageComposition === false`. */
   public get pageComposition(): PageCompositionSystem {
-    if (this.config.modules?.pageComposition === false) {
-      throw new AgentStackError(
-        'AgentStack SDK module "pageComposition" is disabled (SDKConfig.modules.pageComposition = false).',
-      );
-    }
+    assertSdkModuleEnabled(this.config, 'pageComposition');
     if (!this._pageComposition) {
       this._pageComposition = new PageCompositionSystem(this.protein, this.proteinProcessor);
       this.attachPageCompositionForwarding(this._pageComposition);
@@ -323,11 +320,7 @@ export class AgentStackSDK extends SimpleEventEmitter {
 
   /** Game / protein session layer — lazy; throws when `SDKConfig.modules.gameData === false`. */
   public get gameData(): GameDataSystem {
-    if (this.config.modules?.gameData === false) {
-      throw new AgentStackError(
-        'AgentStack SDK module "gameData" is disabled (SDKConfig.modules.gameData = false).',
-      );
-    }
+    assertSdkModuleEnabled(this.config, 'gameData');
     if (!this._gameData) {
       this._gameData = new GameDataSystem(this.protein, this.proteinProcessor);
       this.attachGameDataForwarding(this._gameData);
