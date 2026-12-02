@@ -31,7 +31,7 @@ export function parseToken(raw: string): GeneToken {
     }
     return { kind, value };
   }
-  return { kind: TokenKind.TAG, value: text };
+  throw new Error(`bare gene token rejected: ${text}`);
 }
 
 function pathTokens(paths: string[]): GeneToken[] {
@@ -51,7 +51,7 @@ function pathTokens(paths: string[]): GeneToken[] {
 
 export function tokenizeQueryString(query: string): GeneToken[] {
   const parts = query.split(',').map((p) => p.trim()).filter(Boolean);
-  return parts.map((p) => (p.includes(':') ? parseToken(p) : parseToken(`tag:${p}`)));
+  return parts.map((p) => parseToken(p));
 }
 
 export function tokenizeAddress(input: {

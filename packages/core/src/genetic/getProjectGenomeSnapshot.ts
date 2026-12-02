@@ -20,7 +20,6 @@ export async function getProjectGenomeSnapshot(
         limit: query.limit,
         cursor: query.cursor,
       },
-      skipCache: true,
     },
   );
   const body = res.data;

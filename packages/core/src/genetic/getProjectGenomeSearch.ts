@@ -20,7 +20,6 @@ export async function searchProjectGenome(
       q: query.query,
       limit: query.limit ?? 16,
     },
-    skipCache: true,
   });
   const body = res.data;
   if (!body?.success || !body.data) {
