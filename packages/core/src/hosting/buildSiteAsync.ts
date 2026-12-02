@@ -3,6 +3,8 @@
  */
 
 import type { HTTPClient } from '../client/http-client';
+import { mcpHostingStep } from './mcpHostingStep';
+import { pollBuildUntilTerminal } from './pollBuildUntilTerminal';
 
 export class HostingBuildError extends Error {
   readonly code: string;
@@ -14,10 +16,6 @@ export class HostingBuildError extends Error {
     this.code = opts?.code ?? 'build_failed';
     this.job = opts?.job;
   }
-}
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export type BuildSiteAsyncParams = {
@@ -41,11 +39,11 @@ export async function buildSiteAsync(
   params: BuildSiteAsyncParams,
   opts?: BuildSiteAsyncOptions,
 ): Promise<Record<string, unknown>> {
-  const enq = await client.post<{ job_id?: string; enqueued?: boolean }>('/mcp/execute', {
-    action: 'hosting.site.build',
-    params: { ...params, async: true },
+  const enq = await mcpHostingStep<Record<string, unknown>>(client, 'hosting.site.build', {
+    ...params,
+    async: true,
   });
-  const body = enq.data as Record<string, unknown>;
+  const body = enq as Record<string, unknown>;
   const jobId = String(body.job_id ?? (body as { job_id?: string }).job_id ?? '');
   if (!jobId) {
     if (body.status === 'completed' || body.result) {
@@ -53,24 +51,24 @@ export async function buildSiteAsync(
     }
     throw new HostingBuildError('missing job_id', { code: 'missing_job_id' });
   }
-  const deadline = Date.now() + (opts?.timeoutMs ?? 15 * 60_000);
-  const interval = opts?.pollIntervalMs ?? 1500;
-  while (Date.now() < deadline) {
-    const stRes = await client.post<{ job?: Record<string, unknown> }>('/mcp/execute', {
-      action: 'hosting.site.build_status',
-      params: { job_id: jobId, project_id: params.project_id },
+  try {
+    const { status, body: pollBody } = await pollBuildUntilTerminal({
+      jobId,
+      execute: (action, p) =>
+        mcpHostingStep(client, action, { ...p, project_id: params.project_id }),
+      timeoutMs: opts?.timeoutMs,
+      initialDelayMs: opts?.pollIntervalMs ?? 1500,
+      onPoll: (raw) => opts?.onStatus?.((raw.job ?? raw) as Record<string, unknown>),
     });
-    const job = (stRes.data?.job ?? stRes.data) as Record<string, unknown>;
-    opts?.onStatus?.(job);
-    const status = String(job.status ?? '');
+    const job = (pollBody.job ?? pollBody) as Record<string, unknown>;
+    if (status === 'completed') {
+      return job;
+    }
     if (status === 'failed') {
       throw new HostingBuildError(String(job.error ?? 'build failed'), {
         code: 'build_failed',
         job,
       });
-    }
-    if (status === 'completed') {
-      return job;
     }
     if (status === 'cancelled') {
       throw new HostingBuildError(String(job.error ?? 'build cancelled'), {
@@ -78,20 +76,23 @@ export async function buildSiteAsync(
         job,
       });
     }
-    await sleep(interval);
+    throw new HostingBuildError('build timeout', { code: 'build_timeout' });
+  } catch (err) {
+    if (err instanceof HostingBuildError) {
+      throw err;
+    }
+    if (err instanceof Error && err.message.includes('poll timeout')) {
+      throw new HostingBuildError('build timeout', { code: 'build_timeout' });
+    }
+    throw err;
   }
-  throw new HostingBuildError('build timeout', { code: 'build_timeout' });
 }
 
 export async function cancelHostingBuild(
   client: HTTPClient,
   params: { job_id: string; project_id?: number },
 ): Promise<Record<string, unknown>> {
-  const res = await client.post<Record<string, unknown>>('/mcp/execute', {
-    action: 'hosting.site.build_cancel',
-    params,
-  });
-  return (res.data ?? {}) as Record<string, unknown>;
+  return mcpHostingStep<Record<string, unknown>>(client, 'hosting.site.build_cancel', params);
 }
 
 export async function hostingGitMigrate(
@@ -103,9 +104,5 @@ export async function hostingGitMigrate(
     path_prefixes?: string[];
   },
 ): Promise<Record<string, unknown>> {
-  const res = await client.post<Record<string, unknown>>('/mcp/execute', {
-    action: 'hosting.git.migrate',
-    params,
-  });
-  return (res.data ?? {}) as Record<string, unknown>;
+  return mcpHostingStep<Record<string, unknown>>(client, 'hosting.git.migrate', params);
 }

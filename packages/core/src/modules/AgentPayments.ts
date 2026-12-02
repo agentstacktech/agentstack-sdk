@@ -498,7 +498,8 @@ export class AgentPayments {
   }
 
   /**
-   * Создание webhook для уведомлений о платежах
+   * @deprecated Use PSP webhooks at `/api/payments/webhooks/stripe` and
+   * `/api/payments/webhooks/tochka` (AgentPay). Generic `/webhooks` is not the payment settlement plane.
    */
   async createPaymentWebhook(data: {
     url: string;

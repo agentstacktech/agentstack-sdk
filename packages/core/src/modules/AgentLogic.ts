@@ -129,6 +129,18 @@ export interface ExecuteLogicResponse {
   message?: string;
 }
 
+/** Result from manually dispatching a project Logic scheduler. */
+export interface ExecuteLogicSchedulerResponse {
+  success: boolean;
+  logic_id?: string;
+  scheduler_id: string;
+  skipped?: boolean;
+  reason?: string;
+  result?: unknown;
+  error?: string;
+  error_code?: string;
+}
+
 export interface LogicExecution {
   id: string;
   rule_id: string;
@@ -506,6 +518,35 @@ export class AgentLogic {
     message: string;
   }> {
     const response = await this.client.delete(`/logic/${ruleId}/schedulers/${schedulerId}`);
+    return response.data;
+  }
+
+  /**
+   * Manually execute a project Logic scheduler.
+   * Reuse the same caller-generated key when retrying this mutation.
+   */
+  async executeScheduler(
+    schedulerId: string,
+    idempotencyKey: string,
+    projectId?: number,
+  ): Promise<ExecuteLogicSchedulerResponse> {
+    const resolvedProjectId = Number(projectId ?? this.client.getConfig().projectId);
+    if (!Number.isSafeInteger(resolvedProjectId) || resolvedProjectId < 1) {
+      throw new Error('A valid projectId is required to execute a Logic scheduler');
+    }
+    const scheduler = String(schedulerId ?? '').trim();
+    if (!scheduler) {
+      throw new Error('schedulerId is required to execute a Logic scheduler');
+    }
+    const key = String(idempotencyKey ?? '').trim();
+    if (key.length < 8 || key.length > 200) {
+      throw new Error('idempotencyKey must contain between 8 and 200 characters');
+    }
+    const response = await this.client.post<ExecuteLogicSchedulerResponse>(
+      `/projects/${resolvedProjectId}/schedulers/${encodeURIComponent(scheduler)}/execute`,
+      {},
+      { idempotencyKey: key },
+    );
     return response.data;
   }
 

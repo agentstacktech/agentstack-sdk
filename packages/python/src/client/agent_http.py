@@ -73,7 +73,8 @@ class AgentHTTPClient:
         url: str,
         data: Optional[Dict[str, Any]] = None,
         params: Optional[Dict[str, Any]] = None,
-        cache_key: Optional[str] = None
+        cache_key: Optional[str] = None,
+        headers: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """Выполнение HTTP запроса с retry и кэшированием"""
         await self._ensure_session()
@@ -107,7 +108,8 @@ class AgentHTTPClient:
                     method=method,
                     url=url,
                     data=json_data,
-                    params=params
+                    params=params,
+                    headers=headers,
                 ) as response:
                     latency = time.time() - start_time
                     self.metrics['requests'] += 1
@@ -134,6 +136,13 @@ class AgentHTTPClient:
             except Exception as e:
                 last_exception = e
                 self.metrics['errors'] += 1
+
+                if (
+                    isinstance(e, HTTPError)
+                    and 400 <= e.status_code < 500
+                    and e.status_code != 429
+                ):
+                    raise
                 
                 if attempt < self.config.retry['attempts'] - 1:
                     delay = self.config.retry['delay'] * (2 ** attempt)
@@ -157,11 +166,14 @@ class AgentHTTPClient:
         url: str, 
         data: Optional[Dict[str, Any]] = None,
         json: Optional[Dict[str, Any]] = None,
-        params: Optional[Dict[str, Any]] = None
+        params: Optional[Dict[str, Any]] = None,
+        headers: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """POST запрос"""
         body = self._resolve_body(data, json)
-        return await self._make_request('POST', url, data=body, params=params)
+        return await self._make_request(
+            'POST', url, data=body, params=params, headers=headers
+        )
     
     async def put(
         self, 

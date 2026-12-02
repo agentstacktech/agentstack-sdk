@@ -42,6 +42,7 @@ export {
 } from './execute';
 export {
   parseMcpExecuteUiOutcome,
+  parseMcpExecuteUiOutcome as parseMcpExecuteResponse,
   extractFirstMcpStepPayload,
   type McpBatchUiOutcome,
   type McpBatchUiState,

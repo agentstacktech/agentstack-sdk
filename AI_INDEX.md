@@ -104,7 +104,7 @@ agentstack-unified-sdk/
 │   │   │   │   ├── AgentAdmin.ts      # platform `/api/admin/agentnet/*` — sdk.admin only (not platform)
 │   │   │   │   ├── AgentAnalytics.ts  # Analytics
 │   │   │   │   ├── AgentWebhooks.ts   # Webhooks
-│   │   │   │   ├── AgentScheduler.ts  # Scheduler
+│   │   │   │   ├── AgentScheduler.ts  # Legacy task scheduler; Logic scheduler execution lives in AgentLogic.executeScheduler (stable Idempotency-Key)
 │   │   │   │   ├── AgentNotifications.ts  # Notifications
 │   │   │   │   ├── AgentWallets.ts    # Wallets
 │   │   │   │   ├── AgentBilling.ts    # Billing

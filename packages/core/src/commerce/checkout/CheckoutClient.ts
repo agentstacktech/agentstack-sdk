@@ -30,6 +30,37 @@ function mapCheckoutHttpError(err: unknown): never {
 export class CheckoutClient {
   constructor(private readonly http: HTTPClient) {}
 
+  /** Hosted / AgentPay checkout — returns `surface_url` + `embed` when server provides them. */
+  async openCheckout(
+    body: Record<string, unknown>,
+    idempotencyKey?: string,
+  ): Promise<Record<string, unknown>> {
+    const headers = idempotencyKey
+      ? { 'Idempotency-Key': idempotencyKey }
+      : undefined;
+    try {
+      const response = await this.http.post('/payments', body, {
+        headers,
+        timeout: 60_000,
+      });
+      const data = (response.data ?? response) as Record<string, unknown>;
+      const payment =
+        (data.payment as Record<string, unknown>) ?? data;
+      const surfaceUrl =
+        (data.surface_url as string) ||
+        (payment.surface_url as string) ||
+        undefined;
+      return {
+        ...data,
+        surface_url: surfaceUrl,
+        embed: data.embed ?? Boolean(surfaceUrl),
+        payment,
+      };
+    } catch (err) {
+      mapCheckoutHttpError(err);
+    }
+  }
+
   async createSession(
     body: CreateCheckoutSessionRequest,
     idempotencyKey?: string,

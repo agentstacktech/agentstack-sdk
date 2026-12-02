@@ -2,7 +2,8 @@
 AgentScheduler - Планировщик задач для Python
 """
 
-from typing import Dict, Any, Optional, List, List
+from typing import Dict, Any, Optional, List
+from urllib.parse import quote
 from ..client.agent_http import AgentHTTPClient
 
 
@@ -70,6 +71,31 @@ class AgentScheduler:
     async def run_task(self, task_id: str) -> Dict[str, Any]:
         """Запуск задачи вручную"""
         return await self.client.post(f'/api/scheduler/tasks/{task_id}/run')
+
+    async def execute_logic_scheduler(
+        self,
+        project_id: int,
+        scheduler_id: str,
+        idempotency_key: str,
+    ) -> Dict[str, Any]:
+        """Manually execute a Logic scheduler; reuse the key for retries."""
+        if (
+            isinstance(project_id, bool)
+            or not isinstance(project_id, int)
+            or project_id < 1
+        ):
+            raise ValueError('project_id must be a positive integer')
+        scheduler_id = str(scheduler_id or '').strip()
+        if not scheduler_id:
+            raise ValueError('scheduler_id is required')
+        key = str(idempotency_key or '').strip()
+        if len(key) < 8 or len(key) > 200:
+            raise ValueError('idempotency_key must contain between 8 and 200 characters')
+        return await self.client.post(
+            f'/api/projects/{project_id}/schedulers/{quote(scheduler_id, safe="")}/execute',
+            data={},
+            headers={'Idempotency-Key': key},
+        )
     
     async def get_task_executions(
         self,

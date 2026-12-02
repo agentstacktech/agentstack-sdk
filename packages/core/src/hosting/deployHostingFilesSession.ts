@@ -4,6 +4,7 @@
 
 import type { HTTPClient } from '../client/http-client';
 import { commitHostingSync } from './deploySyncPlan';
+import { mcpHostingStep } from './mcpHostingStep';
 
 const DEPLOY_FILES_ACTION = 'hosting.deploy_files';
 const BATCH_LIMIT = 50;
@@ -13,15 +14,6 @@ export type DeployHostingFileRow = {
   content?: string;
   content_base64?: string;
 };
-
-async function mcpExecute<T>(
-  client: HTTPClient,
-  action: string,
-  params: Record<string, unknown>,
-): Promise<T> {
-  const res = await client.post<Record<string, unknown>>('/mcp/execute', { action, params });
-  return res.data as T;
-}
 
 /** Upload files in ≤50-file chunks, then finalize staging via sync.commit. */
 export async function deployHostingFilesSession(
@@ -41,7 +33,7 @@ export async function deployHostingFilesSession(
   let uploadSessionId: string | undefined;
   for (let offset = 0; offset < files.length; offset += BATCH_LIMIT) {
     const chunk = files.slice(offset, offset + BATCH_LIMIT);
-    const raw = await mcpExecute<Record<string, unknown>>(client, DEPLOY_FILES_ACTION, {
+    const raw = await mcpHostingStep<Record<string, unknown>>(client, DEPLOY_FILES_ACTION, {
       project_id,
       bucket_id,
       bucket_name,

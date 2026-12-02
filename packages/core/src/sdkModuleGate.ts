@@ -2,7 +2,7 @@
  * C-4: guard SDK surface against ``SDKConfig.modules`` gates.
  */
 
-import { AgentStackError } from './errors';
+import { AgentStackError } from './types';
 import type { SDKConfig } from './types/shared/SDKConfig';
 import type { SDKDomainModuleId } from './types/shared/SDKConfig';
 

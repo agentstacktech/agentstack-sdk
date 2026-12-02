@@ -3,6 +3,7 @@
  */
 
 import type { HTTPClient } from '../client/http-client';
+import { mcpHostingStep } from './mcpHostingStep';
 
 export const DEPLOY_RECIPES = {
   siteGrowth: 'mcp_site_growth_v1',
@@ -26,9 +27,5 @@ export async function routeDeploySurface(
   client: HTTPClient,
   params: { project_id: number; intent?: string; wants_commerce?: boolean },
 ): Promise<DeploySurfaceResolveResult> {
-  const res = await client.post<DeploySurfaceResolveResult>('/mcp/execute', {
-    action: 'hosting.surface.resolve',
-    params,
-  });
-  return res.data ?? {};
+  return mcpHostingStep<DeploySurfaceResolveResult>(client, 'hosting.surface.resolve', params);
 }

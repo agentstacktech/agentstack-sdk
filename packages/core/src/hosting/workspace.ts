@@ -3,6 +3,7 @@
  */
 
 import type { HTTPClient } from '../client/http-client';
+import { mcpHostingStep } from './mcpHostingStep';
 
 export type WorkspaceInitParams = {
   project_id: number;
@@ -21,28 +22,15 @@ export type WorkspaceFilePutParams = {
   content_base64?: string;
 };
 
-async function mcpExecute<T>(
-  client: HTTPClient,
-  action: string,
-  params: Record<string, unknown>,
-): Promise<T> {
-  const res = await client.post<{ ok?: boolean; result?: T; data?: T } & T>(
-    '/mcp/execute',
-    { action, params },
-  );
-  const body = res.data as Record<string, unknown>;
-  return (body?.result ?? body?.data ?? body) as T;
-}
-
 export async function initWorkspace(client: HTTPClient, params: WorkspaceInitParams) {
-  return mcpExecute<Record<string, unknown>>(client, 'hosting.workspace.init', params);
+  return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.init', params);
 }
 
 export async function getWorkspaceMeta(
   client: HTTPClient,
   params: { project_id: number; bucket_id?: string; bucket_name?: string },
 ) {
-  return mcpExecute<{
+  return mcpHostingStep<{
     workspace_initialized?: boolean;
     sources_sha?: string;
     sources_sha_truncated?: boolean;
@@ -53,7 +41,7 @@ export async function listWorkspaceFiles(
   client: HTTPClient,
   params: { project_id: number; bucket_id?: string; prefix?: string; limit?: number },
 ) {
-  return mcpExecute<{ paths?: string[]; files?: { path: string; bytes: number }[] }>(
+  return mcpHostingStep<{ paths?: string[]; files?: { path: string; bytes: number }[] }>(
     client,
     'hosting.workspace.files.list',
     params,
@@ -64,7 +52,7 @@ export async function getWorkspaceFile(
   client: HTTPClient,
   params: { project_id: number; bucket_id?: string; path: string },
 ) {
-  return mcpExecute<{
+  return mcpHostingStep<{
     content?: string;
     content_base64?: string;
     encoding?: string;
@@ -73,12 +61,12 @@ export async function getWorkspaceFile(
 }
 
 export async function putWorkspaceFile(client: HTTPClient, params: WorkspaceFilePutParams) {
-  return mcpExecute<Record<string, unknown>>(client, 'hosting.workspace.file.put', params);
+  return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.file.put', params);
 }
 
 export async function deleteWorkspaceFile(
   client: HTTPClient,
   params: { project_id: number; bucket_id?: string; bucket_name?: string; path: string },
 ) {
-  return mcpExecute<Record<string, unknown>>(client, 'hosting.workspace.file.delete', params);
+  return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.file.delete', params);
 }

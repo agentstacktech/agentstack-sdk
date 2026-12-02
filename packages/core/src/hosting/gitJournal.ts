@@ -3,47 +3,28 @@
  */
 import type { HTTPClient } from '../client/http-client';
 
-import { mcpExecute, type McpStep } from '../mcp/execute';
-import { mcpStepData, mcpStepFailed } from '../mcp/batchStepData';
-import { resolveMcpUrl } from '../mcp/urls';
-
 import { parseJournalBuildReceipt, type JournalBuildReceipt } from './journalBuildReceipt';
+import { mcpHostingStep } from './mcpHostingStep';
 
-async function mcpHostingStep<T>(
+async function mcpHostingStepForProject<T>(
   client: HTTPClient,
   projectId: number,
   action: string,
   params: Record<string, unknown>,
 ): Promise<T> {
-  const token = client.getAuthToken();
-  if (!token) {
-    throw new Error('hosting.gitJournal: auth token required');
-  }
-  const apiBase = client.getConfig().apiBase ?? '';
-  const steps: McpStep[] = [{ action, params }];
-  const mcpTool =
-    action.startsWith('hosting.git.') && action.includes('promote')
-      ? 'agentstack.execute'
-      : 'agentstack.read';
-  const envelope = await mcpExecute(steps, {
-    token,
-    projectId,
-    mcpUrl: resolveMcpUrl(apiBase),
-    executionIntent: 'direct',
-    stopOnError: true,
-    mcpTool,
-  });
-  const step = envelope.results[0];
-  if (!envelope.ok || mcpStepFailed(step)) {
-    throw new Error(step?.error || envelope.error || envelope.error_code || 'hosting.gitJournal: MCP step failed');
-  }
-  return mcpStepData(step) as T;
+  return mcpHostingStep<T>(client, action, { ...params, project_id: projectId });
 }
 
 export type HostingDevBuildRow = {
   job_id?: string;
   status?: string;
   at?: string;
+  target?: 'dev' | 'prod';
+  requested_at?: string;
+  requested_sha?: string | null;
+  built_from_sha?: string | null;
+  handoff_pending?: boolean;
+  error_code?: string;
 };
 
 export type HostingLastHookResult = {
@@ -61,6 +42,12 @@ export type HostingGitStatus = {
   dirty?: boolean;
   last_job_id?: string;
   last_build_status?: string;
+  active_job?: HostingDevBuildRow | null;
+  latest_terminal_job?: HostingDevBuildRow | null;
+  requested_sha?: string | null;
+  built_from_sha?: string | null;
+  live_dev_sha?: string;
+  can_promote?: boolean;
   recent_dev_builds?: HostingDevBuildRow[];
   next_actions?: Record<string, unknown>[];
   journal_root?: string;
@@ -73,7 +60,12 @@ export async function getHostingGitStatus(
   client: HTTPClient,
   params: { project_id: number; bucket_id?: string; bucket_name?: string },
 ): Promise<HostingGitStatus> {
-  return mcpHostingStep<HostingGitStatus>(client, params.project_id, 'hosting.git.status', params);
+  return mcpHostingStepForProject<HostingGitStatus>(
+    client,
+    params.project_id,
+    'hosting.git.status',
+    params,
+  );
 }
 
 export async function getHostingBuildJobStatus(
@@ -81,7 +73,7 @@ export async function getHostingBuildJobStatus(
   jobId: string,
 ): Promise<{ receipt: JournalBuildReceipt; raw: Record<string, unknown> }> {
   const projectId = Number(client.getConfig().projectId ?? 1);
-  const raw = await mcpHostingStep<Record<string, unknown>>(
+  const raw = await mcpHostingStepForProject<Record<string, unknown>>(
     client,
     projectId,
     'hosting.site.build_status',
@@ -100,9 +92,14 @@ export async function promoteHostingGitBranch(
     target?: 'dev' | 'prod';
   },
 ): Promise<Record<string, unknown>> {
-  return mcpHostingStep<Record<string, unknown>>(client, params.project_id, 'hosting.git.promote_branch', {
+  return mcpHostingStepForProject<Record<string, unknown>>(
+    client,
+    params.project_id,
+    'hosting.git.promote_branch',
+    {
     ref: 'dev',
     target: 'prod',
-    ...params,
-  });
+      ...params,
+    },
+  );
 }

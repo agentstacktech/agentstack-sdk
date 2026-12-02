@@ -1109,6 +1109,7 @@ export type {
   UpdateLogicRequest,
   ExecuteLogicRequest,
   ExecuteLogicResponse,
+  ExecuteLogicSchedulerResponse,
   LogicExecution,
   SuggestedParams
 } from './modules/AgentLogic';

@@ -76,6 +76,13 @@ export {
   type HostingGitStatus,
   type HostingLastHookResult,
 } from './gitJournal';
+export { hostingJournalPutAndCommit, type JournalFilePut } from './hostingJournalBatch';
+export {
+  mcpHostingStep,
+  HostingMcpStepError,
+  hostingMcpFailureData,
+  isHostingMcpStepError,
+} from './mcpHostingStep';
 export {
   routeDeploySurface,
   DEPLOY_RECIPES,
