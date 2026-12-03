@@ -370,6 +370,7 @@ export type KnowledgeRetrievalEvalResult = {
   ok?: boolean;
   /** MCP/REST parity with mentor.eval.retrieval — transport success is separate from pass/fail */
   eval_passed?: boolean;
+  corpus_empty?: boolean;
   hits?: number;
   total?: number;
   hit_rate?: number;

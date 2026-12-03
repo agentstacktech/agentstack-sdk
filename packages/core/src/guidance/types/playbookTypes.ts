@@ -57,6 +57,7 @@ export const PlaybookIdSchema = z.enum([
   'hosting-workspace-edit',
   'explore-mcp-catalog',
   'report-platform-issue',
+  'platform.report_triage',
   'setup-reachability',
   'setup-business-assistant',
 ]);

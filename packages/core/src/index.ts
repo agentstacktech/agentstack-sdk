@@ -418,6 +418,8 @@ export type { MentorConfig } from './modules/AgentMentor';
 export { AgentKnowledge } from './modules/AgentKnowledge';
 export type {
   KnowledgeConfig,
+  KnowledgeConfigQuery,
+  KnowledgeConfigResponseMode,
   KnowledgeConfigPatch,
   KnowledgePolicyTemplate,
   KnowledgePolicyTemplateSlot,
