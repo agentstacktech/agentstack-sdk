@@ -168,6 +168,11 @@ export interface AgentRunDetailDTO {
   approval_requested_at?: string | null;
   approval_expires_at?: string | null;
   timeline: AgentRunEventDTO[];
+  step?: {
+    step_id?: string | null;
+    intent_id?: string | null;
+    allowed_actions?: string[];
+  } | null;
   summary: {
     event_count: number;
     has_output: boolean;
@@ -1271,6 +1276,40 @@ export class AgentsFleet {
     return parseWorkNextPacket(raw);
   }
 
+  /** REST ``GET /projects/work-portfolio-snapshot`` — bounded work_next for `/user/work`. */
+  async workPortfolioSnapshot(
+    projectIds: number[],
+    body?: {
+      home?: 'project' | 'project_self' | 'project';
+      locale?: string;
+    },
+    options?: { signal?: AbortSignal },
+  ): Promise<{
+    rows: Array<{ project_id: number; ok: boolean; packet?: Record<string, unknown> }>;
+  }> {
+    const ids = projectIds
+      .filter((id) => id > 0)
+      .slice(0, 10)
+      .join(',');
+    const res = await this.client.get<{ success?: boolean; data?: { rows?: unknown[] } }>(
+      '/projects/work-portfolio-snapshot',
+      {
+        params: {
+          ids,
+          home: body?.home ?? 'project_self',
+          ...(body?.locale ? { locale: body.locale } : {}),
+        },
+        ...(options?.signal ? { signal: options.signal } : {}),
+      },
+    );
+    const rows = (res.data?.data?.rows ?? []) as Array<{
+      project_id: number;
+      ok: boolean;
+      packet?: Record<string, unknown>;
+    }>;
+    return { rows };
+  }
+
   /**
    * MCP-only — ``agents.work_status`` lightweight plan summary (summary_only packet).
    */
@@ -2318,6 +2357,10 @@ export class AgentsFleet {
       updateSpecPatch: (agentId: string, patch: AgentSpecPatchDTO) =>
         fleet.updateSpecPatch(projectId, agentId, patch),
       workNext: (body?: Parameters<AgentsFleet['workNext']>[1]) => fleet.workNext(projectId, body),
+      workPortfolioSnapshot: (
+        ids: number[],
+        body?: Parameters<AgentsFleet['workPortfolioSnapshot']>[1],
+      ) => fleet.workPortfolioSnapshot(ids, body),
       planExecute: (body: Parameters<AgentsFleet['planExecute']>[1]) =>
         fleet.planExecute(projectId, body),
     };

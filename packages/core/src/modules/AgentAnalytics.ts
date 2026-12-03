@@ -129,6 +129,10 @@ export interface ProjectAnalyticsSnapshot {
   links?: Record<string, string | null | undefined>;
   warnings?: Array<{ code: string; slice: string; message: string }>;
   include?: string[];
+  retention_badge?: Record<string, unknown>;
+  series?: Array<Record<string, unknown>>;
+  hours?: Record<string, unknown> | null;
+  exemplars?: Record<string, unknown> | null;
 }
 
 export interface PortfolioAnalyticsSnapshot {

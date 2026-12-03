@@ -25,9 +25,12 @@ export function parseToken(raw: string): GeneToken {
   const idx = text.indexOf(':');
   if (idx > 0) {
     const kind = text.slice(0, idx) as TokenKind;
-    const value = text.slice(idx + 1);
+    const value = text.slice(idx + 1).trim();
     if (!Object.values(TokenKind).includes(kind)) {
       throw new Error(`unknown token kind: ${kind}`);
+    }
+    if (!value) {
+      throw new Error('gene token value must be non-empty');
     }
     return { kind, value };
   }
@@ -50,8 +53,24 @@ function pathTokens(paths: string[]): GeneToken[] {
 }
 
 export function tokenizeQueryString(query: string): GeneToken[] {
-  const parts = query.split(',').map((p) => p.trim()).filter(Boolean);
+  const parts = query.split(',').map((p) => p.trim());
+  if (!parts.length || parts.some((part) => !part)) {
+    throw new Error('provide non-empty gene tokens');
+  }
   return parts.map((p) => parseToken(p));
+}
+
+function entityTokens(raw: string): GeneToken[] {
+  const value = raw.trim().toLowerCase();
+  if (!value) return [];
+  const colon = value.indexOf(':');
+  const parts = colon < 0
+    ? [value]
+    : [value.slice(0, colon), ...value.slice(colon + 1).split(/[:/.]/)];
+  return parts
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => ({ kind: TokenKind.ENTITY, value: part }));
 }
 
 export function tokenizeAddress(input: {
@@ -63,8 +82,9 @@ export function tokenizeAddress(input: {
   extra_paths?: string[];
 }): GeneToken[] {
   const out: GeneToken[] = [];
-  if (input.genetic_tag) {
-    const t = input.genetic_tag.trim().toLowerCase();
+  const tag = input.genetic_tag?.trim().toLowerCase();
+  if (tag) {
+    const t = tag;
     out.push({ kind: TokenKind.TAG_FULL, value: t });
     for (const seg of t.split('.')) {
       if (seg) out.push({ kind: TokenKind.TAG, value: seg });
@@ -75,6 +95,9 @@ export function tokenizeAddress(input: {
   }
   if (input.user_id != null) {
     out.push({ kind: TokenKind.SCOPE, value: `uid${input.user_id}` });
+  }
+  if (input.entity_key) {
+    out.push(...entityTokens(input.entity_key));
   }
   if (input.domain_path) {
     out.push(...pathTokens([input.domain_path]));

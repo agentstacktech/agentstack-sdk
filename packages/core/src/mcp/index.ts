@@ -49,6 +49,7 @@ export {
   type McpBatchUiOutcome,
   type McpBatchUiState,
 } from './parseMcpExecuteUiOutcome';
+export { mcpStepFailed, mcpStepData, type McpStepLike } from './batchStepData';
 export {
   extractMcpAsyncJobId,
   unwrapMcpJobStatusRecord,

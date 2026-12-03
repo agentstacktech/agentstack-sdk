@@ -1660,6 +1660,7 @@ export interface DiscoveryStatusPayload {
     recommended_recipe?: string;
     compass_playbook_id?: string;
     ui_hints?: Record<string, string>;
+    when_blocked?: { missing_project?: string | null };
   };
 }
 
