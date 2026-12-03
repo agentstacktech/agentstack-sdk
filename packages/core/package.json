@@ -19,6 +19,11 @@
       "require": "./dist/diagnostics/index.js",
       "default": "./dist/diagnostics/index.esm.js"
     },
+    "./cache": {
+      "types": "./src/cache/index.ts",
+      "import": "./src/cache/index.ts",
+      "default": "./src/cache/index.ts"
+    },
     "./mcp": {
       "types": "./dist/mcp/index.d.ts",
       "import": "./dist/mcp/index.esm.js",
