@@ -6,6 +6,8 @@
 export {
   resolveMcpUrl,
   resolveHostedMcpUrl,
+  resolveSpaMcpTransport,
+  hostedMcpProjectIdFromLocation,
   resolveMcpAuthToken,
   resolvePublicOrigin,
 } from './urls';
@@ -189,7 +191,11 @@ export {
 } from '../fabric/capabilityDescriptor';
 
 import { mcpExecute, type McpStep, type McpExecuteOptions } from './execute';
-import { resolveMcpUrl, resolveMcpAuthToken } from './urls';
+import {
+  resolveMcpUrl,
+  resolveMcpAuthToken,
+  resolveSpaMcpTransport,
+} from './urls';
 import { loginWithDeviceCodeForm, type DeviceCodeLoginOptions } from './deviceCode';
 import { mcpDiscoverByIntent, mcpGetDiscovery } from './discover';
 import {
@@ -258,16 +264,31 @@ export class AgentMcp {
     steps: McpStep[],
     overrides?: Partial<McpExecuteOptions>,
   ): Promise<Awaited<ReturnType<typeof mcpExecute>>> {
-    const token = overrides?.token ?? this.getToken() ?? resolveMcpAuthToken();
-    if (!token) throw new Error('mcp.execute: missing token (set AGENTSTACK_API_KEY)');
     const projectId = overrides?.projectId ?? this.getProjectId();
     if (projectId == null || !Number.isFinite(Number(projectId))) {
       throw new Error('mcp.execute: missing projectId');
     }
+    const apiBase = this.getApiBase();
+    const transport =
+      overrides?.mcpUrl != null
+        ? {
+            mcpUrl: overrides.mcpUrl,
+            cookieSessionMcp: overrides?.cookieSessionMcp === true,
+          }
+        : resolveSpaMcpTransport(Number(projectId), apiBase);
+    const cookieSessionMcp =
+      overrides?.cookieSessionMcp === true || transport.cookieSessionMcp;
+    const token =
+      overrides?.token ??
+      (cookieSessionMcp ? '' : this.getToken() ?? resolveMcpAuthToken());
+    if (!cookieSessionMcp && !token) {
+      throw new Error('mcp.execute: missing token (set AGENTSTACK_API_KEY)');
+    }
     return mcpExecute(steps, {
-      token,
+      token: token ?? '',
       projectId: Number(projectId),
-      mcpUrl: overrides?.mcpUrl ?? this.resolveUrl(),
+      mcpUrl: overrides?.mcpUrl ?? transport.mcpUrl,
+      cookieSessionMcp,
       idempotencyKey: overrides?.idempotencyKey,
       recipeId: overrides?.recipeId,
       recipeParams: overrides?.recipeParams,

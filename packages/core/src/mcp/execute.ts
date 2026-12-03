@@ -58,6 +58,8 @@ export interface McpExecuteOptions {
   signal?: AbortSignal;
   /** JSON-RPC tools/call name; read tool sets server-side read-only guard. */
   mcpTool?: 'agentstack.execute' | 'agentstack.read';
+  /** Hosted `/s/{pid}/mcp` — cookie session only (no Bearer / API-key headers). */
+  cookieSessionMcp?: boolean;
 }
 
 /** Ensure mutating batches carry options.goal when the caller omitted it. */
@@ -511,11 +513,14 @@ export async function mcpExecute(
       : null;
     let requestDispatched = false;
     try {
+      const cookieSession = effectiveOpts.cookieSessionMcp === true;
       const headers: Record<string, string> = {
-        Authorization: `Bearer ${effectiveOpts.token}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
       };
+      if (!cookieSession) {
+        headers.Authorization = `Bearer ${effectiveOpts.token}`;
+      }
       const headerPid = effectiveOpts.projectId;
       if (headerPid != null && Number(headerPid) > 0) {
         headers['X-Project-ID'] = String(Number(headerPid));
@@ -537,6 +542,7 @@ export async function mcpExecute(
         headers,
         body: JSON.stringify(body),
         signal: controller?.signal ?? opts.signal,
+        ...(cookieSession ? { credentials: 'include' as RequestCredentials } : {}),
       });
       lastStatus = res.status;
       let responseParseFailed = false;

@@ -174,6 +174,11 @@ export function normalizeGetQueryArg(
   return arg;
 }
 
+interface CacheWriteFence {
+  invalidated: boolean;
+  proteinCacheWrite?: Promise<void>;
+}
+
 export class HTTPClient extends SimpleEventEmitter {
   private config: Required<SDKConfig>;
   /** Max age for stale ETag entries kept for conditional GET (ms). */
@@ -182,6 +187,8 @@ export class HTTPClient extends SimpleEventEmitter {
   private cache = new Map<string, CacheEntry<any>>();
   private metrics: SDKMetrics;
   private requestQueue = new Map<string, Promise<any>>();
+  /** Active cacheable GETs, fenced by the same project/switch-aware key as the response caches. */
+  private activeCacheWriteFences = new Map<string, Set<CacheWriteFence>>();
   private requestQueueTimestamps = new Map<string, number>(); // ✅ MEMORY LEAK FIX: Время создания запросов в очереди
   private circuitBreakers: CircuitBreakerManager; // v0.1.39: Safe State Machines!
   private authToken: string | null = null;
@@ -765,6 +772,11 @@ export class HTTPClient extends SimpleEventEmitter {
       return this.requestQueue.get(cacheKey)!;
     }
 
+    const shouldCacheGet =
+      requestConfig.method === HTTPMethod.GET &&
+      this.config.enableCaching &&
+      !requestConfig.skipCache;
+
     // ✅ CRITICAL FIX: Use request batcher if enabled and request is batchable
     // Never batch skipCache GETs (profile, /auth/me, sessions, etc.) — batch path must not
     // substitute or reorder user-specific responses.
@@ -777,6 +789,10 @@ export class HTTPClient extends SimpleEventEmitter {
                        !activeConfig.skipBatching &&
                        this.requestBatcher &&
                        !activeConfig.headers?.['X-No-Batch'];
+
+    const cacheWriteFence = shouldCacheGet
+      ? this.beginCacheWriteFence(cacheKey)
+      : undefined;
     
     if (isBatchable) {
       // Use batcher for GET requests
@@ -822,17 +838,19 @@ export class HTTPClient extends SimpleEventEmitter {
         const response = await requestPromise;
         
       // Cache successful GET responses
-      if (requestConfig.method === HTTPMethod.GET && this.config.enableCaching && !requestConfig.skipCache) {
-        this.setCache(cacheKey, response);
+      if (shouldCacheGet) {
+        await this.publishCachedGet(cacheKey, requestConfig, response, cacheWriteFence!);
         // ✅ CRITICAL FIX: Also save to protein cache
-        await this.saveToProteinCache(requestConfig, response);
       }
         
       return response;
     } finally {
       // ✅ MEMORY LEAK FIX: Удаляем запрос и его timestamp
-      this.requestQueue.delete(cacheKey);
-      this.requestQueueTimestamps.delete(cacheKey);
+      if (this.requestQueue.get(cacheKey) === requestPromise) {
+        this.requestQueue.delete(cacheKey);
+        this.requestQueueTimestamps.delete(cacheKey);
+      }
+      this.releaseCacheWriteFence(cacheKey, cacheWriteFence);
     }
   }
 
@@ -846,17 +864,19 @@ export class HTTPClient extends SimpleEventEmitter {
       const response = await requestPromise;
       
       // Cache successful GET responses
-      if (requestConfig.method === HTTPMethod.GET && this.config.enableCaching && !requestConfig.skipCache) {
-        this.setCache(cacheKey, response);
+      if (shouldCacheGet) {
+        await this.publishCachedGet(cacheKey, requestConfig, response, cacheWriteFence!);
       // ✅ CRITICAL FIX: Also save to protein cache
-      await this.saveToProteinCache(requestConfig, response);
       }
 
       return response;
     } finally {
       // ✅ MEMORY LEAK FIX: Удаляем запрос и его timestamp
-      this.requestQueue.delete(cacheKey);
-      this.requestQueueTimestamps.delete(cacheKey);
+      if (this.requestQueue.get(cacheKey) === requestPromise) {
+        this.requestQueue.delete(cacheKey);
+        this.requestQueueTimestamps.delete(cacheKey);
+      }
+      this.releaseCacheWriteFence(cacheKey, cacheWriteFence);
     }
   }
 
@@ -1412,6 +1432,12 @@ export class HTTPClient extends SimpleEventEmitter {
       if (config.cookieSessionMcp) {
         delete headers.Authorization;
         delete headers.authorization;
+        delete headers['X-API-Key'];
+        delete headers['x-api-key'];
+        delete headers['X-User-Token'];
+        delete headers['x-user-token'];
+        delete headers['X-User-ID'];
+        delete headers['x-user-id'];
       }
       const fetchInit: RequestInit = {
         method: config.method,
@@ -2997,11 +3023,63 @@ export class HTTPClient extends SimpleEventEmitter {
   // Cache Management
   // ============================================================================
 
+  private beginCacheWriteFence(cacheKey: string): CacheWriteFence {
+    const fence: CacheWriteFence = { invalidated: false };
+    const fences = this.activeCacheWriteFences.get(cacheKey) ?? new Set<CacheWriteFence>();
+    fences.add(fence);
+    this.activeCacheWriteFences.set(cacheKey, fences);
+    return fence;
+  }
+
+  private releaseCacheWriteFence(cacheKey: string, fence?: CacheWriteFence): void {
+    if (!fence) return;
+    const fences = this.activeCacheWriteFences.get(cacheKey);
+    if (!fences) return;
+    fences.delete(fence);
+    if (fences.size === 0) this.activeCacheWriteFences.delete(cacheKey);
+  }
+
+  private async publishCachedGet<T>(
+    cacheKey: string,
+    config: RequestConfig,
+    response: APIResponse<T>,
+    fence: CacheWriteFence,
+  ): Promise<void> {
+    if (fence.invalidated) return;
+
+    this.setCache(cacheKey, response);
+    const proteinCacheWrite = this.saveToProteinCache(config, response);
+    fence.proteinCacheWrite = proteinCacheWrite;
+    try {
+      await proteinCacheWrite;
+    } finally {
+      if (fence.proteinCacheWrite === proteinCacheWrite) {
+        fence.proteinCacheWrite = undefined;
+      }
+    }
+  }
+
   private getCacheKey(config: RequestConfig): string {
     const params = config.params ? `?${new URLSearchParams(config.params).toString()}` : '';
     const pid = this.cacheProjectScope(config);
     const gen = config.switchGeneration ?? this.activeSwitchGeneration;
     return `${config.method}:${config.url}${params}:pid=${pid}:sw=${gen}`;
+  }
+
+  private isCurrentOrUnscopedCacheKey(cacheKey: string): boolean {
+    const switchStart = cacheKey.lastIndexOf(':sw=');
+    if (switchStart < 0) return false;
+
+    // Match the appended scope suffix rather than parsing URL/params, which may
+    // themselves contain strings such as ':pid='.
+    const switchSuffix = cacheKey.slice(switchStart);
+    const configuredProjectScope =
+      normalizeProjectId(this.config.projectId)?.toString() ??
+      String(this.config.projectId ?? '');
+    return (
+      cacheKey.endsWith(`:pid=${configuredProjectScope}${switchSuffix}`) ||
+      cacheKey.endsWith(`:pid=${switchSuffix}`)
+    );
   }
 
   /** Effective project scope used by local cache and in-flight request dedupe keys. */
@@ -3018,6 +3096,19 @@ export class HTTPClient extends SimpleEventEmitter {
     return normalizeProjectId(
       readProjectIdHeader(config.headers) ?? this.config.projectId,
     );
+  }
+
+  private cacheUserId(): number | undefined {
+    if (!this.authToken) return undefined;
+    try {
+      const tokenParts = this.authToken.split('.');
+      if (tokenParts.length !== 3) return undefined;
+      const payload = JSON.parse(atob(tokenParts[1])) as { user_id?: unknown };
+      const userId = Number(payload.user_id);
+      return Number.isSafeInteger(userId) && userId > 0 ? userId : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -3145,50 +3236,63 @@ export class HTTPClient extends SimpleEventEmitter {
    * @param urlSubstring - A substring of the URL to match (e.g. '/api/oauth2/connected-providers')
    */
   public async evictCacheByUrl(urlSubstring: string): Promise<void> {
+    // Fence active cacheable GETs first. Their response may still reach its caller,
+    // but it must not republish an entry after this URL has been evicted.
+    const pendingProteinWrites: Promise<void>[] = [];
+    for (const [cacheKey, fences] of this.activeCacheWriteFences) {
+      if (
+        !cacheKey.includes(urlSubstring) ||
+        !this.isCurrentOrUnscopedCacheKey(cacheKey)
+      ) {
+        continue;
+      }
+      for (const fence of fences) {
+        fence.invalidated = true;
+        if (fence.proteinCacheWrite) pendingProteinWrites.push(fence.proteinCacheWrite);
+      }
+    }
+
     // 1. Remove matching entries from the in-memory ETag cache.
     //    Cache keys have the format "METHOD:URL?params", so a plain includes() check works.
     for (const key of Array.from(this.cache.keys())) {
-      if (key.includes(urlSubstring)) {
+      if (key.includes(urlSubstring) && this.isCurrentOrUnscopedCacheKey(key)) {
         this.cache.delete(key);
       }
     }
 
-    // 2. Remove from ProteinCache (IndexedDB).
-    //    ProteinCache keys are string[] built by buildQueryKey: ['METHOD', 'URL', ...params].
-    //    Delete the two most common GET variants (with and without trailing slash).
-    //    Must await so the next GET cannot read stale IndexedDB before delete completes.
-    if (this.proteinCache) {
-      const url = urlSubstring;
-      const urlSlash = urlSubstring.endsWith('/') ? urlSubstring : urlSubstring + '/';
-      const pid = this.config.projectId;
-      try {
-        await Promise.all([
-          this.proteinCache.delete(['GET', url]).catch(() => {}),
-          this.proteinCache.delete(['GET', urlSlash]).catch(() => {}),
-          ...(pid
-            ? [
-                this.proteinCache
-                  .delete(['GET', url, `project_id=${pid}`])
-                  .catch(() => {}),
-                this.proteinCache
-                  .delete(['GET', urlSlash, `project_id=${pid}`])
-                  .catch(() => {}),
-              ]
-            : []),
-        ]);
-      } catch (e) {
-        console.warn('[HTTPClient] evictCacheByUrl: ProteinCache delete failed', e);
-      }
-    }
-
-    // 3. Cancel any in-flight requests for the same URL so they don't
-    //    re-populate the cache with stale data after we've evicted it.
-    for (const key of Array.from(this.requestQueue.keys())) {
-      if (key.includes(urlSubstring)) {
+    // Detach the pre-eviction flights before awaiting IndexedDB so new callers
+    // cannot join a response that is already fenced from cache publication.
+    for (const [key, request] of this.requestQueue) {
+      if (
+        key.includes(urlSubstring) &&
+        this.isCurrentOrUnscopedCacheKey(key) &&
+        this.requestQueue.get(key) === request
+      ) {
         this.requestQueue.delete(key);
         this.requestQueueTimestamps.delete(key);
       }
     }
+
+    // A ProteinCache write that began before the fence must finish before the
+    // persistent delete, or it could recreate the stale entry after eviction.
+    await Promise.all(pendingProteinWrites.map((write) => write.catch(() => {})));
+
+    // 2. Remove from ProteinCache (IndexedDB).
+    //    ProteinCache keys are string[] built by buildQueryKey: ['METHOD', 'URL', ...params].
+    //    Query keys may contain a nested URL and params; user scope is mandatory.
+    if (this.proteinCache) {
+      const projectId = normalizeProjectId(this.config.projectId);
+      const userId = this.cacheUserId();
+      if (userId !== undefined) {
+        await this.proteinCache.deleteByUrlSubstring(urlSubstring, {
+          project_id: projectId,
+          user_id: userId,
+        });
+      }
+      // Missing JWT user scope intentionally skips persistent eviction. The URL-only
+      // API cannot safely identify entries for an anonymous or different principal.
+    }
+
   }
 
   /**

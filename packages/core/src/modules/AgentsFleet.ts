@@ -32,7 +32,7 @@ function agentsSandboxPostOptions(
 import type { RunErrorV1 } from '../agents/runError';
 import { extractBatchMeta, extractResults, mcpExecute } from '../mcp/execute';
 import { MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS } from '../mcp/budgets';
-import { resolveMcpUrl } from '../mcp/urls';
+import { resolveSpaMcpTransport } from '../mcp/urls';
 import {
   isPersonalGraphHome,
   isSandboxEnvAllowedForGraphHome,
@@ -1413,12 +1413,14 @@ export class AgentsFleet {
     if (locale) {
       context.locale = locale;
     }
-    const token = this.client.getAuthToken?.() ?? undefined;
-    if (!token) {
+    const apiBase = this.client.getConfig().apiBase ?? '';
+    const transport = resolveSpaMcpTransport(projectId, apiBase);
+    const token = transport.cookieSessionMcp
+      ? ''
+      : (this.client.getAuthToken?.() ?? undefined);
+    if (!transport.cookieSessionMcp && !token) {
       throw new Error('MCP: missing auth token');
     }
-    const apiBase = this.client.getConfig().apiBase ?? '';
-    const mcpUrl = resolveMcpUrl(apiBase);
     const envelope = (await mcpExecute(
       [
         {
@@ -1428,9 +1430,10 @@ export class AgentsFleet {
         },
       ],
       {
-        token,
+        token: token ?? '',
         projectId,
-        mcpUrl,
+        mcpUrl: transport.mcpUrl,
+        cookieSessionMcp: transport.cookieSessionMcp,
         timeoutMs: MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS,
         signal: options?.signal,
       },

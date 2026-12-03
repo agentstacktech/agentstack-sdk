@@ -38,3 +38,29 @@ export function resolvePublicOrigin(apiBase: string): string {
   const trimmed = String(apiBase || 'https://agentstack.tech/api').replace(/\/$/, '');
   return trimmed.endsWith('/api') ? trimmed.slice(0, -4) : trimmed;
 }
+
+const HOSTED_SITE_PATH_RE = /^\/s\/(\d+)(?:\/|$)/;
+
+/** Active `/s/{pid}/…` journal or preview shell (browser only). */
+export function hostedMcpProjectIdFromLocation(): number | null {
+  if (typeof window === 'undefined') return null;
+  const m = window.location.pathname.match(HOSTED_SITE_PATH_RE);
+  if (!m) return null;
+  const pid = Number(m[1]);
+  return Number.isFinite(pid) && pid > 0 ? pid : null;
+}
+
+/** Apex `/mcp` + Bearer vs hosted `/s/{pid}/mcp` + cookie session (G6b). */
+export function resolveSpaMcpTransport(
+  projectId: number,
+  apiBase: string,
+): { mcpUrl: string; cookieSessionMcp: boolean } {
+  const hostedPid = hostedMcpProjectIdFromLocation();
+  if (hostedPid != null && hostedPid === projectId) {
+    return {
+      mcpUrl: resolveHostedMcpUrl(projectId, apiBase),
+      cookieSessionMcp: true,
+    };
+  }
+  return { mcpUrl: resolveMcpUrl(apiBase), cookieSessionMcp: false };
+}
