@@ -24,6 +24,26 @@ export function normalizeProjectId(value: unknown): number | undefined {
   return undefined;
 }
 
+/** Read a request's X-Project-ID independent of HTTP header casing. */
+export function readProjectIdHeader(
+  headers: Record<string, unknown> | undefined,
+): string | undefined {
+  if (!headers || typeof headers !== 'object') return undefined;
+
+  const preferred = headers['X-Project-ID'] ?? headers['x-project-id'];
+  if (preferred != null && String(preferred).trim()) {
+    return String(preferred).trim();
+  }
+
+  const entry = Object.entries(headers).find(
+    ([name, value]) =>
+      name.toLowerCase() === 'x-project-id' &&
+      value != null &&
+      String(value).trim() !== '',
+  );
+  return entry ? String(entry[1]).trim() : undefined;
+}
+
 /**
  * Browser session keys written by AgentAuth / monorepo SPA after login or workspace switch.
  */

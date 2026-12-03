@@ -232,6 +232,22 @@ describe('AgentsFleet approvals', () => {
     });
   });
 
+  it('threads cancellation signal through workNext REST GET', async () => {
+    const get = jest.fn().mockResolvedValue({
+      data: { state: 'idle', revision: 1 },
+    });
+    const agents = new AgentsFleet({ get } as never);
+    const signal = new AbortController().signal;
+
+    await agents.workNext(9, { claim: false }, { signal });
+
+    expect(get).toHaveBeenCalledWith('/api/projects/9/orchestrator/work-next', {
+      params: expect.any(Object),
+      timeout: 130_000,
+      signal,
+    });
+  });
+
   it('strips env_uuid on personal workNext REST GET', async () => {
     const get = jest.fn().mockResolvedValue({
       data: { state: 'idle', revision: 1 },

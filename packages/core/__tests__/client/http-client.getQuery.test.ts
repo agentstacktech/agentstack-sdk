@@ -59,7 +59,8 @@ function makeJsonResponse(init: {
     ok: init.ok,
     status: init.status,
     statusText: init.ok ? 'OK' : 'Error',
-    headers: new Headers({ 'Content-Type': 'application/json' }),
+    headers: new Headers({ 'Content-Type': 'application/json', ETag: 'test-etag' }),
+    arrayBuffer: async () => new TextEncoder().encode(text).buffer as ArrayBuffer,
     json: async () => init.body,
     text: async () => text,
     clone: function (this: Response) {
@@ -150,6 +151,159 @@ describe('HTTPClient.get', () => {
         skipBatching: true,
       }),
     ).rejects.toBeInstanceOf(BadRequestError);
+  });
+});
+
+describe('HTTPClient project-scoped response cache', () => {
+  beforeEach(() => {
+    cleanupMocks();
+    if (typeof window !== 'undefined') {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+    }
+  });
+
+  it('separates concurrent and cached GETs by case-insensitive X-Project-ID', async () => {
+    const auth = new AuthStateStore();
+    auth.setState({ state: 'authenticated' });
+    const client = new HTTPClient(
+      {
+        apiBase: 'http://localhost:8000',
+        apiKey: 'test-key',
+        projectId: 1,
+        enableCaching: true,
+        enableMetrics: false,
+      },
+      auth,
+    );
+
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        makeJsonResponse({ ok: true, status: 200, body: { project_id: 42 } }),
+      )
+      .mockResolvedValueOnce(
+        makeJsonResponse({ ok: true, status: 200, body: { project_id: 43 } }),
+      )
+      .mockResolvedValueOnce(
+        makeJsonResponse({ ok: true, status: 200, body: { project_id: 44 } }),
+      );
+
+    await Promise.all([
+      client.get('/cache/project-scope', undefined, {
+        headers: { 'X-Project-ID': '42' },
+      }),
+      client.get('/cache/project-scope', undefined, {
+        headers: { 'x-project-id': '43' },
+      }),
+    ]);
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    await client.get('/cache/project-scope', undefined, {
+      headers: { 'x-PrOjEcT-Id': '44' },
+    });
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+    const sentProjectIds = (global.fetch as jest.Mock).mock.calls.map((call) =>
+      new Headers(call[1]?.headers as HeadersInit).get('X-Project-ID'),
+    );
+    expect(sentProjectIds).toEqual(expect.arrayContaining(['42', '43', '44']));
+
+    await client.get('/cache/project-scope', undefined, {
+      headers: { 'x-PrOjEcT-Id': '42' },
+    });
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps default projectId scope for calls without an override', async () => {
+    const auth = new AuthStateStore();
+    auth.setState({ state: 'authenticated' });
+    const client = new HTTPClient(
+      {
+        apiBase: 'http://localhost:8000',
+        apiKey: 'test-key',
+        projectId: 21,
+        enableCaching: true,
+        enableMetrics: false,
+      },
+      auth,
+    );
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        makeJsonResponse({ ok: true, status: 200, body: { project_id: 21 } }),
+      )
+      .mockResolvedValueOnce(
+        makeJsonResponse({ ok: true, status: 200, body: { project_id: 22 } }),
+      );
+
+    await client.get('/cache/default-project-scope');
+    await client.get('/cache/default-project-scope');
+    await client.get('/cache/default-project-scope', undefined, {
+      headers: { 'x-project-id': '22' },
+    });
+    await client.get('/cache/default-project-scope', undefined, {
+      headers: { 'X-Project-ID': '21' },
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses a case-insensitive defaultHeaders project scope when projectId is absent', async () => {
+    const auth = new AuthStateStore();
+    auth.setState({ state: 'authenticated' });
+    const client = new HTTPClient(
+      {
+        apiBase: 'http://localhost:8000',
+        apiKey: 'test-key',
+        defaultHeaders: { 'x-project-id': '61' },
+        enableCaching: true,
+        enableMetrics: false,
+      },
+      auth,
+    );
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        makeJsonResponse({ ok: true, status: 200, body: { project_id: 61 } }),
+      )
+      .mockResolvedValueOnce(
+        makeJsonResponse({ ok: true, status: 200, body: { project_id: 62 } }),
+      );
+
+    await client.get('/cache/default-header-project-scope');
+    await client.get('/cache/default-header-project-scope', undefined, {
+      headers: { 'X-Project-ID': '62' },
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    const sentProjectIds = (global.fetch as jest.Mock).mock.calls.map((call) =>
+      new Headers(call[1]?.headers as HeadersInit).get('X-Project-ID'),
+    );
+    expect(sentProjectIds).toEqual(['61', '62']);
+  });
+
+  it('does not cache field-access policy GETs in SDK memory or ProteinCache', async () => {
+    const auth = new AuthStateStore();
+    auth.setState({ state: 'authenticated' });
+    const client = new HTTPClient(
+      {
+        apiBase: 'http://localhost:8000',
+        apiKey: 'test-key',
+        projectId: 14,
+        enableCaching: true,
+        enableMetrics: false,
+      },
+      auth,
+    );
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        makeJsonResponse({ ok: true, status: 200, body: { policy: { revision: 1 } } }),
+      )
+      .mockResolvedValueOnce(
+        makeJsonResponse({ ok: true, status: 200, body: { policy: { revision: 2 } } }),
+      );
+
+    await client.get('/api/data-access/policy?project_id=14');
+    await client.get('/api/data-access/policy?project_id=14');
+
+    expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 });
 

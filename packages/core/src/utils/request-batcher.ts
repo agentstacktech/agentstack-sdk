@@ -7,6 +7,7 @@
  * - Распределяет результаты обратно по запросам
  */
 
+import { readProjectIdHeader, normalizeProjectId } from '../config/projectContext';
 import { logger } from './logger';
 import { BATCH_TRANSPORT_SHED_CODES } from './classifyAuthFailure';
 
@@ -93,9 +94,16 @@ export function batchGetDedupeKey(
   method: string,
   url: string,
   params?: Record<string, unknown>,
+  headers?: Record<string, unknown>,
+  fallbackProjectScope = '',
+  switchGeneration = 0,
 ): string | null {
   if (method !== 'GET') return null;
-  return `GET|${url}|${stableSerializeParams(params)}`;
+  const explicitProjectId = readProjectIdHeader(headers);
+  const projectScope = explicitProjectId == null
+    ? fallbackProjectScope
+    : normalizeProjectId(explicitProjectId)?.toString() ?? `invalid:${explicitProjectId}`;
+  return `GET|${url}|${stableSerializeParams(params)}|pid=${projectScope}|sw=${switchGeneration}`;
 }
 
 function stableSerializeParams(params?: Record<string, unknown>): string {
@@ -115,6 +123,10 @@ export interface RequestConfig {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
   url: string;
   headers?: Record<string, string>;
+  /** Effective SDK project scope for dedupe when the sub-request omits X-Project-ID. */
+  dedupeProjectScope?: string;
+  /** SDK project-switch fence captured when this request entered the batch queue. */
+  dedupeSwitchGeneration?: number;
   body?: any;
   params?: Record<string, any>;
   /** When aborted, queued batch sub-requests reject without waiting for flush. */
@@ -346,7 +358,14 @@ export class RequestBatcher {
       if (batchUrl.includes('/seo/meta') || batchUrl.includes('seo/meta')) {
         batchHadSeoMeta = true;
       }
-      const dk = batchGetDedupeKey(cfg.method, batchUrl, cfg.params);
+      const dk = batchGetDedupeKey(
+        cfg.method,
+        batchUrl,
+        cfg.params,
+        cfg.headers,
+        cfg.dedupeProjectScope,
+        cfg.dedupeSwitchGeneration,
+      );
       if (!dk) {
         batchPayload.push({
           id: cfg.id,
@@ -457,7 +476,14 @@ export class RequestBatcher {
 
       for (const queuedRequest of requests) {
         const cfg = queuedRequest.config;
-        const dk = batchGetDedupeKey(cfg.method, cfg.url, cfg.params);
+        const dk = batchGetDedupeKey(
+          cfg.method,
+          normalizeBatchSubUrl(cfg.url),
+          cfg.params,
+          cfg.headers,
+          cfg.dedupeProjectScope,
+          cfg.dedupeSwitchGeneration,
+        );
         const leaderId =
           dk != null ? (leaderIdByDedupeKey.get(dk) ?? cfg.id) : cfg.id;
         const result = resultsMap.get(leaderId);

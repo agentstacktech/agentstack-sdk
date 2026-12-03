@@ -29,7 +29,10 @@ export const MCP_CLIENT_HEAVY_SYNC_TIMEOUT_MS = 195_000;
 /** Default sync batch lane when discovery omits execute_budget (mirrors LANE_CAPS_MS.mcp_batch). */
 export const MCP_SYNC_BATCH_LANE_MS_DEFAULT = 120_000;
 
-/** HTTP client timeout for agentstack.execute sync batches: lane + 10s slack. */
+/**
+ * HTTP client timeout for agentstack.execute sync batches: lane + 10s slack.
+ * Server `mcp_batch` lane is 120s — client default **130s** (P3-SDK parity with Compass / DEADLINE_LADDER).
+ */
 export const MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS = MCP_SYNC_BATCH_LANE_MS_DEFAULT + 10_000;
 
 /** Resolve sync batch client timeout from published execute_budget (Compass / sdk.protocol). */

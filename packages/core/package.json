@@ -1,6 +1,6 @@
 {
   "name": "@agentstack/sdk",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "AgentStack-SDK - Universal API client with modular architecture and Neural integration",
   "readme": "README.en.md",
   "type": "module",

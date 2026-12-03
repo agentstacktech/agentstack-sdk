@@ -352,6 +352,8 @@ export class HTTPClient {
 }
 ```
 
+**Project-scoped cache contract:** HTTP/ProteinCache entries and GET coalescing include the effective case-insensitive `X-Project-ID`; `sdk.updateProjectId()` clears HTTP cache and fences older in-flight reads. Sensitive `/data-access/*` policy reads bypass both SDK caches so writes cannot be hidden by stale policy.
+
 ### **packages/react/src/hooks/useAuth.ts:**
 ```typescript
 export function useAuth() {

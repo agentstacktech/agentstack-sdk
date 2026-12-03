@@ -22,6 +22,18 @@ export type WorkspaceFilePutParams = {
   content_base64?: string;
 };
 
+/** MCP hosting.workspace.file.put wire honesty (journal_write_drift guard). */
+export type HostingWorkspacePutResult = {
+  path?: string;
+  bytes?: number;
+  git_committed?: boolean;
+  journal_committed?: boolean;
+  git_commit_honesty?: boolean;
+  journal_write_drift?: boolean;
+  error_code?: string;
+  journal_commit_state?: string;
+};
+
 export async function initWorkspace(client: HTTPClient, params: WorkspaceInitParams) {
   return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.init', params);
 }
@@ -61,7 +73,11 @@ export async function getWorkspaceFile(
 }
 
 export async function putWorkspaceFile(client: HTTPClient, params: WorkspaceFilePutParams) {
-  return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.file.put', params);
+  return mcpHostingStep<HostingWorkspacePutResult>(
+    client,
+    'hosting.workspace.file.put',
+    params,
+  );
 }
 
 export async function deleteWorkspaceFile(

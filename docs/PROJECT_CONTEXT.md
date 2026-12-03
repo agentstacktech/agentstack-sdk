@@ -28,6 +28,7 @@ Read effective id: `sdk.getProjectId()` · guard: `sdk.requireProjectId()` · AI
 2. **Most other routes** — if caller did not set `X-Project-ID`, SDK sends **`String(config.projectId)`**.
 3. **`/storage/*`** — if URL query contains `project_id=`, header aligns with that value (messenger / ecosystem listings).
 4. **Path-scoped modules** — still pass project in path or method args, e.g. `sdk.platform.economy.ledger.getBalance(projectId, …)`, `sdk.agentsFleet.get(projectId, agentId)`.
+5. **GET cache and deduplication** — SDK HTTP, ProteinCache, in-flight request, and batch dedupe scopes include the effective `X-Project-ID`; header lookup is case-insensitive. `sdk.updateProjectId()` still clears HTTP cache and advances the in-flight switch fence.
 
 ---
 

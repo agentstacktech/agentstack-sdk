@@ -56,6 +56,7 @@ import { applyCsrfHeader, shouldIncludeCredentials } from '../security/csrf';
 import { assertIntegratorMayCallAdminApi } from '../config/integratorScope';
 import {
   normalizeProjectId,
+  readProjectIdHeader,
   readProjectIdFromBrowserStorage,
   resolveEffectiveProjectId,
 } from '../config/projectContext';
@@ -604,6 +605,7 @@ export class HTTPClient extends SimpleEventEmitter {
       url.includes('/integrations') ||
       pathOnly.includes('/support') ||
       url.includes('/support/inbox') ||
+      pathOnly.includes('/data-access/') ||
       pathOnly.includes('/generations') ||
       url.includes('/generations') ||
       pathOnly.includes('/webhooks') ||
@@ -787,6 +789,11 @@ export class HTTPClient extends SimpleEventEmitter {
             url: activeConfig.url,
             headers: activeConfig.headers,
             params: activeConfig.params,
+            // RequestBatcher only sees sub-request headers. Preserve the SDK's
+            // effective default project scope without changing the wire headers.
+            dedupeProjectScope: this.cacheProjectScope(activeConfig),
+            dedupeSwitchGeneration:
+              activeConfig.switchGeneration ?? this.activeSwitchGeneration,
             signal: activeConfig.signal,
           };
           
@@ -2992,9 +2999,25 @@ export class HTTPClient extends SimpleEventEmitter {
 
   private getCacheKey(config: RequestConfig): string {
     const params = config.params ? `?${new URLSearchParams(config.params).toString()}` : '';
-    const pid = this.config.projectId ?? '';
+    const pid = this.cacheProjectScope(config);
     const gen = config.switchGeneration ?? this.activeSwitchGeneration;
     return `${config.method}:${config.url}${params}:pid=${pid}:sw=${gen}`;
+  }
+
+  /** Effective project scope used by local cache and in-flight request dedupe keys. */
+  private cacheProjectScope(config: RequestConfig): string {
+    const explicitHeader = readProjectIdHeader(config.headers);
+    if (explicitHeader != null) {
+      return normalizeProjectId(explicitHeader)?.toString() ?? `invalid:${explicitHeader}`;
+    }
+    const configured = this.config.projectId;
+    return normalizeProjectId(configured)?.toString() ?? String(configured ?? '');
+  }
+
+  private cacheProjectId(config: RequestConfig): number | undefined {
+    return normalizeProjectId(
+      readProjectIdHeader(config.headers) ?? this.config.projectId,
+    );
   }
 
   /**
@@ -3011,9 +3034,10 @@ export class HTTPClient extends SimpleEventEmitter {
       parts.push(...sortedParams);
     }
     
-    // Добавить project_id если есть
-    if (this.config.projectId) {
-      parts.push(`project_id=${this.config.projectId}`);
+    // Project scope must match the actual request header, not only SDK defaults.
+    const projectScope = this.cacheProjectScope(config);
+    if (projectScope) {
+      parts.push(`project_id=${projectScope}`);
     }
     
     return parts;
@@ -3034,9 +3058,7 @@ export class HTTPClient extends SimpleEventEmitter {
       const queryKey = this.buildQueryKey(config);
       
       // Извлечь project_id и user_id из headers если есть
-      const projectId = this.config.projectId 
-        ? (typeof this.config.projectId === 'number' ? this.config.projectId : parseInt(this.config.projectId))
-        : undefined;
+      const projectId = this.cacheProjectId(config);
       
       // Попытаться извлечь user_id из токена
       let userId: number | undefined;
@@ -3352,6 +3374,19 @@ export class HTTPClient extends SimpleEventEmitter {
       ...this.config.defaultHeaders,
       ...config.headers
     };
+
+    // HTTP header names are case-insensitive. Canonicalize this scope header before
+    // cache/dedupe keys are made and before the fetch/batch paths consume it.
+    const projectIdHeader =
+      readProjectIdHeader(config.headers) ??
+      readProjectIdHeader(this.config.defaultHeaders) ??
+      readProjectIdHeader(defaultHeaders);
+    if (projectIdHeader != null) {
+      for (const key of Object.keys(defaultHeaders)) {
+        if (key.toLowerCase() === 'x-project-id') delete defaultHeaders[key];
+      }
+      defaultHeaders['X-Project-ID'] = projectIdHeader;
+    }
 
     // Don't set Content-Type for FormData, let browser set it with boundary
     if (!isFormData) {

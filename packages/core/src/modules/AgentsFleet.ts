@@ -1186,6 +1186,7 @@ export class AgentsFleet {
       /** Attach sandbox generation_pending summary (promote/diff ladder). */
       include_generation_pending?: boolean;
     },
+    options?: { signal?: AbortSignal },
   ): Promise<import('../agents/planGraph').WorkNextPacket> {
     const { locale, ...params } = body ?? {};
     const { parseWorkNextPacket } = await import('../agents/planGraph');
@@ -1221,6 +1222,7 @@ export class AgentsFleet {
       const res = await this.client.get(`${this.orchestratorBase(projectId)}/work-next`, {
         params: query,
         timeout: MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS,
+        ...(options?.signal ? { signal: options.signal } : {}),
       });
       const data = res.data as Record<string, unknown>;
       return parseWorkNextPacket(data as Record<string, unknown>);
@@ -1254,13 +1256,17 @@ export class AgentsFleet {
       const res = await this.client.post(
         `${this.orchestratorBase(projectId)}/work-next`,
         postBody,
-        { timeout: MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS },
+        {
+          timeout: MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS,
+          ...(options?.signal ? { signal: options.signal } : {}),
+        },
       );
       const data = res.data as Record<string, unknown>;
       return parseWorkNextPacket(data as Record<string, unknown>);
     }
     const raw = await this.mcpAgentsAction(projectId, 'agents.work_next', params, {
       locale,
+      signal: options?.signal,
     });
     return parseWorkNextPacket(raw);
   }
@@ -1393,7 +1399,7 @@ export class AgentsFleet {
     projectId: number,
     action: string,
     params: Record<string, unknown> = {},
-    options?: { locale?: string },
+    options?: { locale?: string; signal?: AbortSignal },
   ): Promise<Record<string, unknown>> {
     params = this.scrubPersonalHomeEnv({
       ...params,
@@ -1426,6 +1432,7 @@ export class AgentsFleet {
         projectId,
         mcpUrl,
         timeoutMs: MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS,
+        signal: options?.signal,
       },
     )) as {
       ok?: boolean;

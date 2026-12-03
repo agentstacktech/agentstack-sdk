@@ -263,7 +263,7 @@ export interface McpSessionSetupLadderPhase {
 
 /** Mandatory session order (auth → project → context → work). Parity with ``session_setup_ladder_steps``. */
 export function sessionSetupLadderPhases(): McpSessionSetupLadderPhase[] {
-                                                                                                                                                                                                                                                                                                                                                                                                return [
+                                                                                                                                                                                                                                                                                                                                                                                                    return [
     { phase: 1, id: 'authenticate', title: 'Authenticate' },
     { phase: 2, id: 'project', title: 'Select or create project', recipeId: 'mcp_session_setup' },
     { phase: 3, id: 'bind_context', title: 'Bind context.project_id' },
@@ -294,7 +294,7 @@ export interface McpClosedLoopLadderStep {
 
 /** Parity with onboarding bundle ``closed_loop_ladder``. */
 export function closedLoopLadderSteps(): McpClosedLoopLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                          return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                              return [
     {
       step: 0,
       stepId: 'session',
@@ -423,7 +423,8 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   session_user_required: "Personal or session-scoped home needs a signed-in operator user_id in MCP context (or principal_user_id on the tool).",
   permission_denied: "Project RBAC denied — rbac.check_permission, confirm membership, or dev-operator persona for platform substrate tools.",
   plan_graph_private: "Orchestrator graph is private — sign in (user_id in MCP context) or set orchestrator public_read; project API keys must include created_by user.",
-  not_authenticated: "MCP is required. This channel has no operator session — authorize first (Connect on plugin AgentStack MCP or /agentstack-authorize). Confirm with mcp-execute.mjs auth.get_profile. Do not retry the unsigned plugin call and do not call mcp_auth.",
+  not_authenticated: "MCP is required. This channel has no operator session — paste links for the user: https://agentstack.tech/mcp/connect (Connect + Reload) or https://agentstack.tech/activate (Device Code). Run node provided_plugins/cursor-plugin/scripts/mcp-auth-start.mjs --device-code to start Device Code (opens browser). Confirm with mcp-execute.mjs auth.get_profile. Do not retry the unsigned plugin call and do not call mcp_auth.",
+  dual_surface_unsigned_plugin: "mcp-execute Bearer is OK; plugin-agentstack-* needs Connect at https://agentstack.tech/mcp/connect — or keep mcp-execute for Work Graph.",
   relogin_required: "Session invalidated (deploy, eviction, or X-Session-Action: relogin_required) — re-authenticate: auth.get_profile or hosted remint; do not retry the same Bearer in a loop.",
   unauthorized: "Same as auth_required — OAuth Connect, Device Code, or Bearer from profile API key; then agentstack_session_setup and context.project_id.",
   auth_required: "Authenticate before work-graph spine — auth.get_profile → context.project_id → agents.work_next (not discovery.search).",
@@ -811,7 +812,7 @@ export function httpBootstrapLadderSteps(apiBase = ''): McpHttpBootstrapLadderSt
 
 /** Parity with onboarding bundle ``discovery_ladder`` (relative paths). */
 export function discoveryLadderSteps(): McpDiscoveryLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                return [
+                                                                                                                                                                                                                                                                                                                                                                                                    return [
     {
       step: 0,
       label: 'Session probe',
