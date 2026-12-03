@@ -9,7 +9,7 @@ import {
   hostedMcpRetryDelayMs,
   isHostedMcpRecoverableCode,
   sleepMs,
-} from '../../../core/src/commerce/hosted/hostedRecoverable.js';
+} from '@agentstack/sdk/commerce/hosted';
 
 export {
   HOSTED_MCP_RECOVERABLE_CODES,
