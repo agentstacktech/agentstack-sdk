@@ -835,6 +835,8 @@ export type WorkNextPacket = {
   /** rv-28 aliases when state is blocked (server also sends node_id / reason). */
   blocked_node_id?: string;
   blocked_reason_code?: string;
+  /** Server graph byte caps + spill advisories (orchestrator / work_next). */
+  graph_limits?: Record<string, unknown>;
   loop_mode?: string;
   next_work?: WorkNextNextWork;
   blocked_work?: WorkNextBlockedRow[];
