@@ -1294,6 +1294,13 @@ export class HTTPClient extends SimpleEventEmitter {
     if (pid) this.applyProjectId(pid);
   }
 
+  /** Clear tenant scope and fence responses started under the previous project. */
+  public clearProjectId(): void {
+    const hadProject = Boolean(normalizeProjectId(this.config.projectId));
+    this.config.projectId = 0;
+    if (hadProject) this.bumpActiveSwitchGeneration();
+  }
+
   /** Frontend switch intent. Responses stamped with an older generation are not a dead session. */
   public setActiveSwitchGeneration(generation: number): void {
     if (!Number.isFinite(generation)) return;
