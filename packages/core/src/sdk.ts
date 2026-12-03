@@ -824,6 +824,13 @@ export class AgentStackSDK extends SimpleEventEmitter {
     this.emit('project:changed', { projectId: pid });
   }
 
+  /** Remove the active tenant scope and invalidate responses from the prior scope. */
+  clearProjectId(): void {
+    this.httpClient.clearProjectId();
+    this.config.projectId = 0;
+    this.emit('project:changed', { projectId: null });
+  }
+
   // ============================================================================
   // Health and Status
   // ============================================================================
