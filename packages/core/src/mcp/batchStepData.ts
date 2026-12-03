@@ -33,15 +33,38 @@ export const MCP_STACKSCRIPT_MP_HOIST_KEYS = [
   'idempotent_replay',
 ] as const;
 
+function mcpPayloadReportsFailure(payload: unknown): boolean {
+  const row =
+    payload && typeof payload === 'object' && !Array.isArray(payload)
+      ? (payload as Record<string, unknown>)
+      : null;
+  if (!row) return false;
+  if (row.ok === false || row.success === false) return true;
+  const code = row.error_code;
+  if (typeof code === 'string' && code.trim()) return true;
+  if (row.error != null && row.error !== '') return true;
+  const inner = row.data;
+  if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
+    return mcpPayloadReportsFailure(inner);
+  }
+  return false;
+}
+
 /** True when a batch step envelope reports failure (CDN wire parity). */
 export function mcpStepFailed(step: McpStepLike | undefined): boolean {
   if (!step) return true;
   const status = typeof step.status === 'string' ? step.status : '';
-  if (status === 'error') return true;
+  if (status === 'error' || status === 'skipped') return true;
   if (step.ok === false) return true;
+  if ((step as { success?: boolean }).success === false) return true;
   if (step.error) return true;
+  const stepCode = (step as { error_code?: string }).error_code;
+  if (typeof stepCode === 'string' && stepCode.trim()) return true;
+  if ((step as { isError?: boolean }).isError === true) return true;
   const cap = step.capability_result;
   if (cap && typeof cap === 'object' && cap.ok === false) return true;
+  if (mcpPayloadReportsFailure(step.result)) return true;
+  if (mcpPayloadReportsFailure(step.data)) return true;
   return false;
 }
 

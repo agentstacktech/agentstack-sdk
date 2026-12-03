@@ -9,6 +9,15 @@ describe('mcpStepFailed', () => {
   it('passes success step', () => {
     expect(mcpStepFailed({ status: 'success', ok: true })).toBe(false);
   });
+  it('fails when nested data has error_code despite transport ok', () => {
+    expect(
+      mcpStepFailed({
+        status: 'success',
+        ok: true,
+        result: { data: { error_code: 'invalid_credentials', ok: false } },
+      }),
+    ).toBe(true);
+  });
 });
 
 describe('mcpStepData', () => {

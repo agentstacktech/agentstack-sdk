@@ -2,6 +2,7 @@
  * UI-oriented execute envelope parser — shared with SPA MCP surfaces (SDK-01).
  * Genetic tag: sdk.mcp
  */
+import { mcpStepFailed, type McpStepLike } from './batchStepData';
 import { batchEnvelopeHasWorkGraphBlock } from './execute';
 
 export type McpBatchUiState = 'success' | 'partial_success' | 'error';
@@ -117,7 +118,15 @@ export function parseMcpExecuteUiOutcome(data: unknown): McpBatchUiOutcome {
       : extractFailedStepErrorCode(root);
   const comfortTaskId = extractComfortTaskId(root);
   const workGraphBlocked = batchEnvelopeHasWorkGraphBlock(root);
-  const ok = root.ok === true || root.success === true || partialSuccess;
+  const steps = Array.isArray(root.steps) ? root.steps : [];
+  const stepsFailed = steps.some((raw) =>
+    mcpStepFailed(raw as McpStepLike),
+  );
+  const transportOk = root.ok === true || root.success === true;
+  const ok =
+    transportOk &&
+    !stepsFailed &&
+    (failedStepIds?.length ?? 0) === 0;
   if (workGraphBlocked) {
     return {
       state: 'partial_success',
