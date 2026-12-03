@@ -133,6 +133,22 @@ export interface RequestConfig {
   signal?: AbortSignal;
 }
 
+interface RequestBatchSecurityContext {
+  /** Principal + auth generation; never a credential value. */
+  dedupeAuthScope?: string;
+  /** Captured request credentials stay outside enumerable request configs. */
+  authHeaders?: Record<string, string>;
+}
+
+const requestBatchSecurityContexts = new WeakMap<RequestConfig, RequestBatchSecurityContext>();
+
+export function setRequestBatchSecurityContext(
+  config: RequestConfig,
+  context: RequestBatchSecurityContext,
+): void {
+  requestBatchSecurityContexts.set(config, context);
+}
+
 export interface QueuedRequest {
   config: RequestConfig;
   resolve: (value: any) => void;
@@ -187,6 +203,9 @@ function isBatchTransportRetryStatus(status: number): boolean {
 
 export class RequestBatcher {
   private queue: Map<string, QueuedRequest> = new Map();
+  private activeRequests = new Set<QueuedRequest>();
+  private activeImmediateRequests = new Set<(error: Error) => void>();
+  private flushGeneration = 0;
   private batchTimeout: number = 50; // ms
   /** Upper bound from first item in a burst: avoids starving the batch when GETs trickle in (mobile + busy pages). */
   private maxBatchWaitMs: number = 220;
@@ -255,10 +274,23 @@ export class RequestBatcher {
       
       if (isCritical) {
         // Выполнить сразу без батчинга
+        const cancel = (error: Error) => finish(() => reject(error));
+        this.activeImmediateRequests.add(cancel);
         this.executeImmediate(config)
           .then((v) => finish(() => resolve(v)))
-          .catch((e) => finish(() => reject(e)));
+          .catch((e) => finish(() => reject(e)))
+          .finally(() => this.activeImmediateRequests.delete(cancel));
         return;
+      }
+
+      const firstQueued = this.queue.values().next().value as QueuedRequest | undefined;
+      if (firstQueued && !this.sameBatchContext(firstQueued.config, config)) {
+        if (this.shouldDeferFlush?.()) {
+          finish(() => reject(new Error('Batch request rejected while auth/project scope flush is deferred')));
+          return;
+        }
+        // Drain one envelope scope before queuing a different principal or project.
+        void this.flush();
       }
 
       const wasEmpty = this.queue.size === 0;
@@ -344,8 +376,10 @@ export class RequestBatcher {
     this.burstDeadline = null;
 
     // Собрать запросы из очереди
+    const flushGeneration = this.flushGeneration;
     const requests = Array.from(this.queue.values());
     this.queue.clear();
+    for (const request of requests) this.activeRequests.add(request);
 
     const leaderIdByDedupeKey = new Map<string, string>();
     const batchPayload: BatchRequest['requests'] = [];
@@ -358,14 +392,7 @@ export class RequestBatcher {
       if (batchUrl.includes('/seo/meta') || batchUrl.includes('seo/meta')) {
         batchHadSeoMeta = true;
       }
-      const dk = batchGetDedupeKey(
-        cfg.method,
-        batchUrl,
-        cfg.params,
-        cfg.headers,
-        cfg.dedupeProjectScope,
-        cfg.dedupeSwitchGeneration,
-      );
+      const dk = this.getDedupeKey(cfg, batchUrl);
       if (!dk) {
         batchPayload.push({
           id: cfg.id,
@@ -409,7 +436,23 @@ export class RequestBatcher {
     };
 
     try {
-      const authHeaders = await Promise.resolve(this.getAuthHeaders());
+      const firstConfig = requests[0]?.config;
+      if (firstConfig && requests.some((request) => !this.sameBatchContext(firstConfig, request.config))) {
+        throw new Error('Batch rejected: mixed auth or project scopes');
+      }
+      const authHeaders = (requests[0]?.config && requestBatchSecurityContexts.get(requests[0].config)?.authHeaders) ??
+        await Promise.resolve(this.getAuthHeaders());
+      if (flushGeneration !== this.flushGeneration) {
+        throw this.createClearError();
+      }
+      const configuredProjectScope = requests[0]?.config.dedupeProjectScope;
+      if (
+        configuredProjectScope !== undefined &&
+        this.projectScopeFromHeader(readProjectIdHeader(authHeaders)) !==
+          this.projectScopeFromValue(configuredProjectScope)
+      ) {
+        throw new Error('Batch rejected: envelope project header does not match queued scope');
+      }
       const bearer =
         authHeaders.Authorization ||
         authHeaders.authorization ||
@@ -435,12 +478,18 @@ export class RequestBatcher {
         authHeaders,
         batchSignal,
       );
+      if (flushGeneration !== this.flushGeneration) {
+        throw this.createClearError();
+      }
 
       if (!response.ok) {
         throw new Error(`Batch request failed: ${response.status} ${response.statusText}`);
       }
 
       const batchResponse: BatchResponse = await response.json();
+      if (flushGeneration !== this.flushGeneration) {
+        throw this.createClearError();
+      }
 
       // Распределить результаты обратно по запросам
       const resultsMap = new Map(
@@ -476,14 +525,7 @@ export class RequestBatcher {
 
       for (const queuedRequest of requests) {
         const cfg = queuedRequest.config;
-        const dk = batchGetDedupeKey(
-          cfg.method,
-          normalizeBatchSubUrl(cfg.url),
-          cfg.params,
-          cfg.headers,
-          cfg.dedupeProjectScope,
-          cfg.dedupeSwitchGeneration,
-        );
+        const dk = this.getDedupeKey(cfg, normalizeBatchSubUrl(cfg.url));
         const leaderId =
           dk != null ? (leaderIdByDedupeKey.get(dk) ?? cfg.id) : cfg.id;
         const result = resultsMap.get(leaderId);
@@ -507,7 +549,69 @@ export class RequestBatcher {
       for (const queuedRequest of requests) {
         queuedRequest.reject(error);
       }
+    } finally {
+      for (const request of requests) this.activeRequests.delete(request);
     }
+  }
+
+  private createClearError(): Error {
+    const error = new Error('Batch request invalidated by client context change') as Error & { code?: string };
+    error.name = 'AbortError';
+    error.code = 'request_batch_cleared';
+    return error;
+  }
+
+  private getDedupeKey(config: RequestConfig, url: string): string | null {
+    const key = batchGetDedupeKey(
+      config.method,
+      url,
+      config.params,
+      config.headers,
+      config.dedupeProjectScope,
+      config.dedupeSwitchGeneration,
+    );
+    if (!key) return null;
+    const authScope = requestBatchSecurityContexts.get(config)?.dedupeAuthScope ?? '';
+    return `${key}|auth=${authScope}`;
+  }
+
+  private batchProjectScope(config: RequestConfig): string {
+    const explicit = readProjectIdHeader(config.headers);
+    const value = config.dedupeProjectScope ?? explicit ?? '';
+    return this.projectScopeFromValue(value);
+  }
+
+  private projectScopeFromValue(value: unknown): string {
+    if (value == null || String(value).trim() === '') return '';
+    return normalizeProjectId(value)?.toString() ?? `invalid:${String(value)}`;
+  }
+
+  private projectScopeFromHeader(value: string | null | undefined): string {
+    return value == null ? '' : this.projectScopeFromValue(value);
+  }
+
+  private sameBatchContext(left: RequestConfig, right: RequestConfig): boolean {
+    if (this.batchProjectScope(left) !== this.batchProjectScope(right)) return false;
+    if (
+      requestBatchSecurityContexts.get(left)?.dedupeAuthScope !==
+      requestBatchSecurityContexts.get(right)?.dedupeAuthScope
+    ) return false;
+
+    const leftAuth = requestBatchSecurityContexts.get(left)?.authHeaders;
+    const rightAuth = requestBatchSecurityContexts.get(right)?.authHeaders;
+    const scopeHeaders = [
+      'authorization',
+      'x-api-key',
+      'x-project-id',
+      'x-user-id',
+      'x-agentstack-cache-epoch',
+      'x-agentstack-cache-epoch-auth-api-keys',
+    ];
+    return scopeHeaders.every((name) => {
+      const leftValue = Object.entries(leftAuth ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
+      const rightValue = Object.entries(rightAuth ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
+      return leftValue === rightValue;
+    });
   }
 
   /** POST /api/batch with warm-up / admission-shed retries (cold deploy + event_loop_lag). */
@@ -551,7 +655,8 @@ export class RequestBatcher {
    * Выполнить запрос немедленно (без батчинга)
    */
   private async executeImmediate<T = any>(config: RequestConfig): Promise<T> {
-    const authHeaders = await Promise.resolve(this.getAuthHeaders());
+    const authHeaders = requestBatchSecurityContexts.get(config)?.authHeaders ??
+      await Promise.resolve(this.getAuthHeaders());
     const url = new URL(config.url, this.baseUrl);
     
     // Добавить query параметры
@@ -582,13 +687,19 @@ export class RequestBatcher {
   /**
    * Очистить очередь (для тестирования или cleanup)
    */
-  clear(): void {
+  clear(reason?: Error): void {
+    this.flushGeneration += 1;
+    const error = reason ?? this.createClearError();
     if (this.timeoutId) {
       clearTimeout(this.timeoutId);
       this.timeoutId = null;
     }
     this.burstDeadline = null;
+    for (const request of this.queue.values()) request.reject(error);
+    for (const request of this.activeRequests) request.reject(error);
+    for (const cancel of this.activeImmediateRequests) cancel(error);
     this.queue.clear();
+    this.activeImmediateRequests.clear();
   }
 }
 

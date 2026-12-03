@@ -96,6 +96,18 @@ describe('HTTPClient switch-project bearer exempt', () => {
     expect(headers['X-Project-ID']).toBe('2');
   });
 
+  it('project overview path overrides a conflicting project header', () => {
+    client.setAuthToken(makeJwt(1));
+
+    const headers = client.buildFetchHeaders(
+      { 'X-Project-ID': '3' },
+      '/api/projects/2/overview',
+    );
+
+    expect(headers['Authorization']).toBeUndefined();
+    expect(headers['X-Project-ID']).toBe('2');
+  });
+
   it('dispatches auth.sdk.switch_bearer_preserved beacon on switch-project', () => {
     const token = makeJwt(1);
     client.setAuthToken(token);

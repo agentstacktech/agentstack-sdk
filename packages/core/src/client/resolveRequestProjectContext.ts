@@ -13,7 +13,9 @@ import {
   isEcosystemScopedApiPath,
   isIdentityBearerSessionPath,
   isIdentityScopedApiPath,
+  isProjectOverviewApiPath,
   isPlatformOperatorApiPath,
+  requestProjectId,
 } from './routeScopeClassifier';
 import { ECOSYSTEM_PROJECT_ID } from '../config/ecosystemProject';
 
@@ -103,6 +105,19 @@ export function resolveRequestProjectContext(
   }
 
   const shellPid = headerPid ?? jwtPid ?? ECOSYSTEM_PROJECT_ID;
+  const overviewPid = isProjectOverviewApiPath(input.requestPath ?? '')
+    ? requestProjectId(input.requestPath ?? '')
+    : null;
+  if (overviewPid != null) {
+    const vaultPid = vault ? jwtProjectIdFromToken(vault) : null;
+    if (vault && vaultPid === overviewPid) {
+      return { mode: 'shell', projectId: overviewPid, bearer: vault };
+    }
+    if (!vault && jwtPid === overviewPid) {
+      return { mode: 'shell', projectId: overviewPid };
+    }
+    return { mode: 'guest', projectId: overviewPid };
+  }
   if (vault && jwtProjectIdFromToken(vault) === shellPid) {
     return { mode: 'shell', projectId: shellPid, bearer: vault };
   }

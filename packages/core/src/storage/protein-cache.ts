@@ -9,7 +9,9 @@
  */
 
 import { DNAStorage, DNAStorageEntry } from './dna-storage';
-import { IndexCache } from './index-cache';
+import { IndexCache, IndexEntry } from './index-cache';
+
+let warnedAboutCacheKeyCrypto = false;
 
 export interface ProteinCacheConfig {
   defaultTTL?: number;
@@ -74,7 +76,8 @@ export class ProteinCache {
   ): Promise<void> {
     try {
       // Генерировать cacheKey
-      const cacheKey = this.generateCacheKey(queryKey, options);
+      const cacheKey = await this.generateCacheKey(queryKey, options);
+      if (!cacheKey) return;
       
       // Сохранить в DNAStorage
       const entry: DNAStorageEntry = {
@@ -121,6 +124,83 @@ export class ProteinCache {
   }
 
   /**
+   * Evict GET query-key variants by URL substring within one exact user/project scope.
+   * The lookup starts from existing DNAStorage indexes and never scans payloads or other users.
+   */
+  async deleteByUrlSubstring(
+    urlSubstring: string,
+    scope: { project_id?: number; user_id: number },
+  ): Promise<number> {
+    const { project_id: projectId, user_id: userId } = scope;
+    if (
+      !urlSubstring ||
+      (projectId !== undefined && (!Number.isSafeInteger(projectId) || projectId <= 0)) ||
+      !Number.isSafeInteger(userId) ||
+      userId <= 0
+    ) {
+      return 0;
+    }
+
+    try {
+      const scopedCacheKeys = await this.dnaStorage.findIdsByProjectAndUser(projectId, userId);
+      if (scopedCacheKeys.length === 0) return 0;
+
+      const indexEntries = await this.indexCache.getByCacheKeys(scopedCacheKeys);
+      const entriesByCacheKey = new Map<string, typeof indexEntries>();
+      for (const entry of indexEntries) {
+        const refs = entriesByCacheKey.get(entry.cacheKey) ?? [];
+        refs.push(entry);
+        entriesByCacheKey.set(entry.cacheKey, refs);
+      }
+
+      const expectedProjectKey = projectId === undefined ? undefined : `project_id=${projectId}`;
+      const matchingRefs: Array<Pick<IndexEntry, 'queryKey' | 'cacheKey'>> = [];
+      const payloadCandidates: string[] = [];
+      for (const [cacheKey, refs] of entriesByCacheKey) {
+        const matching = refs.filter((entry) => {
+          try {
+            const queryKey = JSON.parse(entry.queryKey) as unknown;
+            if (
+              !Array.isArray(queryKey) ||
+              queryKey[0] !== 'GET' ||
+              typeof queryKey[1] !== 'string' ||
+              !queryKey[1].includes(urlSubstring)
+            ) {
+              return false;
+            }
+
+            const projectKeys = queryKey.filter(
+              (part): part is string => typeof part === 'string' && part.startsWith('project_id='),
+            );
+            return expectedProjectKey
+              ? projectKeys.includes(expectedProjectKey)
+              : projectKeys.length === 0;
+          } catch {
+            return false;
+          }
+        });
+        matchingRefs.push(...matching);
+        if (matching.length > 0 && matching.length === refs.length) payloadCandidates.push(cacheKey);
+      }
+
+      const deletedRefs = await this.indexCache.deleteMatching(matchingRefs);
+      if (payloadCandidates.length > 0) {
+        const remainingRefs = await this.indexCache.getByCacheKeys(payloadCandidates);
+        const referenced = new Set(remainingRefs.map((entry) => entry.cacheKey));
+        await this.dnaStorage.deleteManyByScope(
+          payloadCandidates.filter((cacheKey) => !referenced.has(cacheKey)),
+          projectId,
+          userId,
+        );
+      }
+      return deletedRefs;
+    } catch (error) {
+      console.error('Error evicting scoped ProteinCache URLs:', error);
+      return 0;
+    }
+  }
+
+  /**
    * Инвалидировать кеш по паттерну
    */
   async invalidate(pattern: {
@@ -155,7 +235,13 @@ export class ProteinCache {
     loader: () => Promise<T>,
     options: CacheOptions = {}
   ): Promise<T> {
-    const key = JSON.stringify(queryKey);
+    const scopedQueryKey = this.withScope(queryKey, options);
+    const key = JSON.stringify({
+      queryKey: scopedQueryKey,
+      project_id: options.project_id ?? null,
+      user_id: options.user_id ?? null,
+      uuid: options.uuid ?? null,
+    });
     
     // Проверить есть ли уже pending запрос
     if (this.pendingRequests.has(key)) {
@@ -163,21 +249,24 @@ export class ProteinCache {
     }
 
     // Проверить кеш
-    const cached = await this.get<T>(queryKey);
+    const cached = await this.get<T>(scopedQueryKey);
     if (cached !== null) {
       return cached;
     }
 
+    // Another caller may have populated the pending map while this IDB read awaited.
+    if (this.pendingRequests.has(key)) {
+      return this.pendingRequests.get(key)!;
+    }
+
     // Загрузить данные
-    const loadPromise = (async () => {
-      try {
-        const data = await loader();
-        await this.set(queryKey, data, options);
+    const loadPromise = Promise.resolve()
+      .then(loader)
+      .then(async (data) => {
+        await this.set(scopedQueryKey, data, options);
         return data;
-      } finally {
-        this.pendingRequests.delete(key);
-      }
-    })();
+      })
+      .finally(() => this.pendingRequests.delete(key));
 
     this.pendingRequests.set(key, loadPromise);
     return loadPromise;
@@ -231,30 +320,47 @@ export class ProteinCache {
   /**
    * Генерировать cacheKey из queryKey и опций
    */
-  private generateCacheKey(queryKey: string[], options: CacheOptions): string {
-    const parts = [
-      ...queryKey,
-      options.project_id?.toString() || '',
-      options.user_id?.toString() || '',
-      options.uuid || ''
-    ].filter(Boolean);
-    
-    // Использовать hash для создания уникального ключа
-    const keyString = parts.join('|');
-    return this.hashString(keyString);
-  }
-
-  /**
-   * Простая hash функция для строки
-   */
-  private hashString(str: string): string {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      const char = str.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
-      hash = hash & hash; // Convert to 32bit integer
+  /** Add explicit cache scope to query keys used by getOrLoad. */
+  private withScope(queryKey: string[], options: CacheOptions): string[] {
+    const scopedKey = [...queryKey];
+    for (const [key, value] of [
+      ['project_id', options.project_id],
+      ['user_id', options.user_id],
+      ['uuid', options.uuid],
+    ] as const) {
+      const part = value == null ? undefined : `${key}=${value}`;
+      if (part && !scopedKey.includes(part)) scopedKey.push(part);
     }
-    return `cache_${Math.abs(hash).toString(36)}`;
+    return scopedKey;
   }
-}
 
+  /** Build a collision-resistant key from a canonical cache identity. */
+  private async generateCacheKey(queryKey: string[], options: CacheOptions): Promise<string | null> {
+    const keyMaterial = JSON.stringify({
+      queryKey,
+      projectId: options.project_id ?? null,
+      userId: options.user_id ?? null,
+      uuid: options.uuid ?? null,
+    });
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) return this.bypassUnsafeCacheKey();
+    let digest: ArrayBuffer;
+    try {
+      digest = await subtle.digest('SHA-256', new TextEncoder().encode(keyMaterial));
+    } catch {
+      return this.bypassUnsafeCacheKey();
+    }
+    const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    // Use a deterministic digest as the IndexedDB payload identifier.
+    return `cache_v2_${hex}`;
+  }
+
+  private bypassUnsafeCacheKey(): null {
+    if (!warnedAboutCacheKeyCrypto) {
+      warnedAboutCacheKeyCrypto = true;
+      console.warn('Web Crypto unavailable; skipping ProteinCache writes to avoid collision-prone IDs.');
+    }
+    return null;
+  }
+
+}

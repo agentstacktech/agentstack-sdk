@@ -23,7 +23,7 @@ import {
 } from '../utils/maskSecretForLog';
 import { CircuitBreakerManager } from '../utils/CircuitBreaker';
 import { AuthStateStore } from '../utils/auth-state';
-import { RequestBatcher } from '../utils/request-batcher';
+import { RequestBatcher, setRequestBatchSecurityContext } from '../utils/request-batcher';
 import { ProteinCache } from '../storage/protein-cache';
 import { getStorageItem, setStorageItem, removeStorageItem } from '../utils/storage-utils';
 import {
@@ -69,7 +69,9 @@ import {
   isAdminScopedApiPath,
   isForeignProjectRequest,
   isNonSession401Path,
+  isProjectOverviewApiPath,
   isUserScopedSessionPath,
+  requestProjectId,
 } from './routeScopeClassifier';
 import {
   isAuthMintCredentialPath,
@@ -103,6 +105,45 @@ import {
 
 /** Use on SDK calls inside React Query `queryFn` / `mutationFn` — transport retry off. */
 export const REACT_QUERY_TRANSPORT_RETRY: Partial<RetryConfig> = { maxAttempts: 0 };
+
+/** Copy JSON-like query values so caller/interceptor references cannot change an in-flight request. */
+function snapshotQueryParams<T>(params: T): T {
+  const copies = new WeakMap<object, object>();
+
+  const cloneValue = (value: unknown): unknown => {
+    if (value === null || typeof value !== 'object') return value;
+
+    const previous = copies.get(value);
+    if (previous) return previous;
+
+    if (Array.isArray(value)) {
+      const copy: unknown[] = new Array(value.length);
+      copies.set(value, copy);
+      for (const key of Object.keys(value)) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        if (!descriptor) continue;
+        if ('value' in descriptor) descriptor.value = cloneValue(descriptor.value);
+        Object.defineProperty(copy, key, descriptor);
+      }
+      return copy;
+    }
+
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return value;
+
+    const copy = Object.create(prototype) as Record<string, unknown>;
+    copies.set(value, copy);
+    for (const key of Object.keys(value)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor) continue;
+      if ('value' in descriptor) descriptor.value = cloneValue(descriptor.value);
+      Object.defineProperty(copy, key, descriptor);
+    }
+    return copy;
+  };
+
+  return cloneValue(params) as T;
+}
 
 const MUTATING_METHODS = new Set<HTTPMethod>([
   HTTPMethod.POST,
@@ -179,6 +220,25 @@ interface CacheWriteFence {
   proteinCacheWrite?: Promise<void>;
 }
 
+interface RequestIdentityContext {
+  authGeneration: number;
+  hasBearer: boolean;
+  userId?: number;
+  projectScope: string;
+  configuredProjectScope: string;
+  switchGeneration: number;
+}
+
+interface RequestCredentials {
+  authToken: string | null;
+  apiKey: string | null;
+}
+
+interface ScopedRequestConfig extends RequestConfig {
+  _requestIdentity?: RequestIdentityContext;
+  _requestContextPrepared?: boolean;
+}
+
 export class HTTPClient extends SimpleEventEmitter {
   private config: Required<SDKConfig>;
   /** Max age for stale ETag entries kept for conditional GET (ms). */
@@ -193,6 +253,11 @@ export class HTTPClient extends SimpleEventEmitter {
   private circuitBreakers: CircuitBreakerManager; // v0.1.39: Safe State Machines!
   private authToken: string | null = null;
   private apiKey: string | null = null;
+  /** Changes whenever credentials change; never contains credential material. */
+  private authGeneration = 0;
+  /** Credential snapshots stay private; request config/events carry only safe identity metadata. */
+  private requestCredentials = new WeakMap<RequestIdentityContext, RequestCredentials>();
+  private requestHeaders = new WeakMap<RequestIdentityContext, Record<string, string>>();
   /** Last seen auth:session epoch from ``X-AgentStack-Cache-Epoch`` (Scale CFD-02). */
   private cacheEpoch: string | null = null;
   /** API-key cache revision is a separate namespace from the session revision. */
@@ -452,7 +517,7 @@ export class HTTPClient extends SimpleEventEmitter {
       this.syncProjectIdFromConfigOrStorage();
     } else {
       const pid = normalizeProjectId(this.config.projectId);
-      if (pid) this.config.projectId = pid;
+      if (pid) this.applyProjectId(pid, false);
     }
   }
 
@@ -460,8 +525,17 @@ export class HTTPClient extends SimpleEventEmitter {
   private syncProjectIdFromConfigOrStorage(): void {
     const effective = resolveEffectiveProjectId(this.config.projectId);
     if (effective) {
-      this.config.projectId = effective;
+      this.applyProjectId(effective);
     }
+  }
+
+  /** Apply every runtime project change through the same request/cache fence. */
+  private applyProjectId(projectId: unknown, fence = true): void {
+    const pid = normalizeProjectId(projectId);
+    if (!pid) return;
+    const previous = normalizeProjectId(this.config.projectId);
+    this.config.projectId = pid;
+    if (fence && previous !== pid) this.bumpActiveSwitchGeneration();
   }
   
   // ✅ MEMORY LEAK FIX: Запуск периодической очистки
@@ -567,8 +641,15 @@ export class HTTPClient extends SimpleEventEmitter {
 
   async request<T = any>(config: Partial<RequestConfig>): Promise<APIResponse<T>> {
     const startTime = Date.now();
-    const requestConfig = this.buildRequestConfig(config);
-    const cacheKey = this.getCacheKey(requestConfig);
+    const requestConfig = this.buildRequestConfig(config) as ScopedRequestConfig;
+    const entryIdentity = {
+      authGeneration: this.authGeneration,
+      hasBearer: Boolean(this.authToken?.trim()),
+      userId: this.userIdFromToken(this.authToken),
+      requestProjectHeader: readProjectIdHeader(requestConfig.headers),
+      switchGeneration: this.activeSwitchGeneration,
+      configuredProjectScope: this.configuredProjectScope(),
+    };
 
     const url = requestConfig.url || '';
     const pathOnly = url.split('?')[0] || '';
@@ -685,7 +766,10 @@ export class HTTPClient extends SimpleEventEmitter {
       const remainingMs = this.refreshBlockedUntil - now;
       logger.warn(`🚫 Request blocked: token refresh is blocked for ${remainingMs}ms more: ${requestConfig.url || 'unknown'}`);
       const error = new UnauthorizedError(`Token refresh blocked - too many failed attempts. Please try again in ${Math.ceil(remainingMs / 1000)} seconds`);
-      this.emit('auth:blocked-request', { reason: 'refresh_blocked', config: requestConfig });
+      this.emit('auth:blocked-request', {
+        reason: 'refresh_blocked',
+        config: this.sanitizeRequestConfig(requestConfig),
+      });
       throw error;
     }
 
@@ -716,20 +800,63 @@ export class HTTPClient extends SimpleEventEmitter {
           hasApiKey: hasApiKey
         });
         const error = new UnauthorizedError(`Request blocked: auth state = ${authState}`);
-        this.emit('auth:blocked-request', { state: authState, config: requestConfig });
+        this.emit('auth:blocked-request', {
+          state: authState,
+          config: this.sanitizeRequestConfig(requestConfig),
+        });
         throw error;
       }
     }
 
     // ✅ CRITICAL FIX: Check protein cache first (8DNA format) for GET requests
-    if (requestConfig.method === HTTPMethod.GET && 
+    let activeConfig: ScopedRequestConfig = requestConfig;
+    if (this.config.requestInterceptor) {
+      const interceptedConfig = await this.config.requestInterceptor(requestConfig);
+      activeConfig = {
+        ...interceptedConfig,
+        params: snapshotQueryParams(interceptedConfig.params),
+      } as ScopedRequestConfig;
+    }
+    if (
+      entryIdentity.switchGeneration !== this.activeSwitchGeneration ||
+      entryIdentity.configuredProjectScope !== this.configuredProjectScope()
+    ) {
+      throw this.createStaleRequestIdentityError(entryIdentity);
+    }
+    const resolvedProjectHeader = readProjectIdHeader(activeConfig.headers);
+    const normalizeHeaderScope = (value: string | null | undefined) =>
+      value == null ? undefined : normalizeProjectId(value)?.toString() ?? `invalid:${value}`;
+    if (
+      entryIdentity.requestProjectHeader != null &&
+      normalizeHeaderScope(entryIdentity.requestProjectHeader) !==
+      normalizeHeaderScope(resolvedProjectHeader)
+    ) {
+      throw this.createStaleProjectScopeError();
+    }
+    const identity = this.captureRequestIdentity(activeConfig);
+    this.assertRequestIdentityCurrent(identity);
+    if (
+      (entryIdentity.userId !== undefined && identity.userId !== entryIdentity.userId) ||
+      (entryIdentity.hasBearer &&
+        entryIdentity.userId === undefined &&
+        entryIdentity.authGeneration !== identity.authGeneration)
+    ) {
+      throw this.createStaleRequestIdentityError(entryIdentity);
+    }
+    activeConfig._requestIdentity = identity;
+    activeConfig._requestContextPrepared = true;
+    const cacheKey = this.getCacheKey(activeConfig, identity);
+
+    if (activeConfig.method === HTTPMethod.GET &&
         this.config.enableCaching && 
-        !requestConfig.skipCache &&
+        !activeConfig.skipCache &&
+        identity.userId !== undefined &&
         this.proteinCache) {
       try {
         // Создать queryKey из URL и параметров
-        const queryKey = this.buildQueryKey(requestConfig);
+        const queryKey = this.buildQueryKey(activeConfig, identity);
         const cached = await this.proteinCache.get<T>(queryKey);
+        this.assertRequestIdentityCurrent(identity);
         
         if (cached !== null) {
           // Преобразовать в APIResponse формат
@@ -742,45 +869,45 @@ export class HTTPClient extends SimpleEventEmitter {
           };
           
           this.updateMetrics('cached', Date.now() - startTime);
-          this.emit('request:cached', { config: requestConfig, data: response });
+          this.emit('request:cached', { config: this.sanitizeRequestConfig(activeConfig), data: response });
+        this.assertRequestIdentityCurrent(identity);
           return response;
         }
       } catch (error) {
+        this.assertRequestIdentityCurrent(identity);
         logger.warn('Error checking protein cache:', error);
         // Продолжить с обычным кешем
       }
     }
 
     // Check in-memory cache for GET requests (fallback)
-    if (requestConfig.method === HTTPMethod.GET && this.config.enableCaching && !requestConfig.skipCache) {
+    if (activeConfig.method === HTTPMethod.GET && this.config.enableCaching && !activeConfig.skipCache) {
       const cached = this.getFromCache<T>(cacheKey);
       if (cached) {
+        this.assertRequestIdentityCurrent(identity);
         this.updateMetrics('cached', Date.now() - startTime);
-        this.emit('request:cached', { config: requestConfig, data: cached });
+        this.emit('request:cached', { config: this.sanitizeRequestConfig(activeConfig), data: cached });
+        this.assertRequestIdentityCurrent(identity);
         return cached;
       }
     }
 
-    // Session bridge / vault sync must run before GET batch coalescing (batch POST auth uses buildHeaders).
-    let activeConfig = requestConfig;
-    if (this.config.requestInterceptor) {
-      activeConfig = await this.config.requestInterceptor(requestConfig);
-    }
-
     // Check for duplicate requests
     if (this.requestQueue.has(cacheKey)) {
-      return this.requestQueue.get(cacheKey)!;
+      const sharedResponse = await this.requestQueue.get(cacheKey)!;
+      this.assertRequestIdentityCurrent(identity);
+      return sharedResponse;
     }
 
     const shouldCacheGet =
-      requestConfig.method === HTTPMethod.GET &&
+      activeConfig.method === HTTPMethod.GET &&
       this.config.enableCaching &&
-      !requestConfig.skipCache;
+      !activeConfig.skipCache;
 
     // ✅ CRITICAL FIX: Use request batcher if enabled and request is batchable
     // Never batch skipCache GETs (profile, /auth/me, sessions, etc.) — batch path must not
     // substitute or reorder user-specific responses.
-    const hasBearer = Boolean(this.getAuthToken()?.trim());
+    const hasBearer = identity.hasBearer;
     const isBatchable = activeConfig.method === HTTPMethod.GET &&
                        hasBearer &&
                        !this.isInAuthCriticalSection() &&
@@ -807,11 +934,14 @@ export class HTTPClient extends SimpleEventEmitter {
             params: activeConfig.params,
             // RequestBatcher only sees sub-request headers. Preserve the SDK's
             // effective default project scope without changing the wire headers.
-            dedupeProjectScope: this.cacheProjectScope(activeConfig),
-            dedupeSwitchGeneration:
-              activeConfig.switchGeneration ?? this.activeSwitchGeneration,
+            dedupeProjectScope: identity.projectScope,
+            dedupeSwitchGeneration: identity.switchGeneration,
             signal: activeConfig.signal,
           };
+          setRequestBatchSecurityContext(batcherConfig, {
+            dedupeAuthScope: `user:${identity.userId ?? 'unknown'}:auth:${identity.authGeneration}`,
+            authHeaders: this.buildBatchHeaders(identity),
+          });
           
           const batchedData = await this.requestBatcher!.add(batcherConfig);
           
@@ -824,6 +954,14 @@ export class HTTPClient extends SimpleEventEmitter {
             timestamp: Date.now()
           } as APIResponse<T>;
         } catch (error) {
+          if (
+            !this.isRequestIdentityCurrent(identity) ||
+            (error as { code?: string })?.code === 'request_batch_cleared'
+          ) {
+            throw this.isRequestIdentityCurrent(identity)
+              ? error
+              : this.createStaleRequestIdentityError(identity);
+          }
           // Fallback to normal request if batching fails (404 on /api/batch, rate limits, etc.)
           logger.debug('Batch request failed, falling back to normal request', error);
           return this.executeRequest<T>(activeConfig, startTime);
@@ -836,10 +974,12 @@ export class HTTPClient extends SimpleEventEmitter {
       
       try {
         const response = await requestPromise;
+        this.assertRequestIdentityCurrent(identity);
         
       // Cache successful GET responses
       if (shouldCacheGet) {
-        await this.publishCachedGet(cacheKey, requestConfig, response, cacheWriteFence!);
+        await this.publishCachedGet(cacheKey, activeConfig, response, cacheWriteFence!, identity);
+          this.assertRequestIdentityCurrent(identity);
         // ✅ CRITICAL FIX: Also save to protein cache
       }
         
@@ -862,10 +1002,12 @@ export class HTTPClient extends SimpleEventEmitter {
 
     try {
       const response = await requestPromise;
+      this.assertRequestIdentityCurrent(identity);
       
       // Cache successful GET responses
       if (shouldCacheGet) {
-        await this.publishCachedGet(cacheKey, requestConfig, response, cacheWriteFence!);
+        await this.publishCachedGet(cacheKey, activeConfig, response, cacheWriteFence!, identity);
+          this.assertRequestIdentityCurrent(identity);
       // ✅ CRITICAL FIX: Also save to protein cache
       }
 
@@ -897,7 +1039,11 @@ export class HTTPClient extends SimpleEventEmitter {
         const duration = Date.now() - startTime;
 
         this.updateMetrics('successful', duration);
-        this.emit('request:success', { config, response, duration });
+        this.emit('request:success', {
+          config: this.sanitizeRequestConfig(config),
+          response,
+          duration,
+        });
 
         return {
           ...response,
@@ -928,13 +1074,22 @@ export class HTTPClient extends SimpleEventEmitter {
           : this.calculateRetryDelay(attempt, retryConfig);
         await this.delay(delay);
 
-        this.emit('request:retry', { config, attempt: attempt + 1, delay, error });
+        this.emit('request:retry', {
+          config: this.sanitizeRequestConfig(config),
+          attempt: attempt + 1,
+          delay,
+          error,
+        });
       }
     }
 
     const duration = Date.now() - startTime;
     this.updateMetrics('failed', duration);
-    this.emit('request:error', { config, error: lastError || new Error('Unknown error'), duration });
+    this.emit('request:error', {
+      config: this.sanitizeRequestConfig(config),
+      error: lastError || new Error('Unknown error'),
+      duration,
+    });
 
     throw lastError || new Error('Unknown error');
   }
@@ -949,17 +1104,24 @@ export class HTTPClient extends SimpleEventEmitter {
      */
     
     // Apply request interceptor (skip when session bridge already ran in request()).
-    const interceptedConfig = config._sessionOsBridged
+    const scopedConfig = config as ScopedRequestConfig;
+    const identity = scopedConfig._requestIdentity;
+    if (identity) this.assertRequestIdentityCurrent(identity);
+    const interceptedConfig = scopedConfig._requestContextPrepared || config._sessionOsBridged
       ? config
       : this.config.requestInterceptor
         ? await this.config.requestInterceptor(config)
         : config;
+    if (identity) this.assertRequestIdentityCurrent(identity);
 
     // Build URL with query parameters
     const url = this.buildURL(interceptedConfig.url, interceptedConfig.params);
     
     // Build headers
-    const headers = this.buildHeaders(interceptedConfig.headers, url, interceptedConfig);
+    const capturedHeaders = identity ? this.requestHeaders.get(identity) : undefined;
+    const headers = capturedHeaders
+      ? { ...capturedHeaders }
+      : this.buildHeaders(interceptedConfig.headers, url, interceptedConfig);
 
     const effectiveTimeout =
       interceptedConfig.timeout ??
@@ -990,8 +1152,10 @@ export class HTTPClient extends SimpleEventEmitter {
     
     // Circuit breaker key (v0.1.39: Per-endpoint isolation!)
     const circuitKey = `${interceptedConfig.method}:${url}`;
-    const run = (): Promise<APIResponse<T>> =>
-      this._executeRequest<T>(url, headers, interceptedConfig);
+    const run = (): Promise<APIResponse<T>> => {
+      if (identity) this.assertRequestIdentityCurrent(identity);
+      return this._executeRequest<T>(url, headers, interceptedConfig);
+    };
     // Identity PAT and /users/me: never fail-closed behind CB. Edge 444 / SW abort
     // was wrapping as Network error and locking Profile → API keys (G-A159).
     // A resource 401 must not open the shell refresh lock.
@@ -1037,6 +1201,7 @@ export class HTTPClient extends SimpleEventEmitter {
     const tokenChanged = this.authToken !== (isValidToken ? cleanToken : null);
     
     if (tokenChanged) {
+      this.authGeneration += 1;
       logger.debug('🔄 Auth token changed, clearing HTTPClient cache to prevent loading wrong user data');
       this.clearCache();
     }
@@ -1126,13 +1291,7 @@ export class HTTPClient extends SimpleEventEmitter {
 
   public setProjectId(projectId: number | string | null | undefined): void {
     const pid = normalizeProjectId(projectId);
-    if (pid) {
-      const prev = this.config.projectId;
-      this.config.projectId = pid;
-      if (prev !== pid) {
-        this.clearCache();
-      }
-    }
+    if (pid) this.applyProjectId(pid);
   }
 
   /** Frontend switch intent. Responses stamped with an older generation are not a dead session. */
@@ -1140,12 +1299,14 @@ export class HTTPClient extends SimpleEventEmitter {
     if (!Number.isFinite(generation)) return;
     if (generation > this.activeSwitchGeneration) {
       this.activeSwitchGeneration = generation;
+      this.clearCache();
     }
   }
 
   /** Integrator workspace hop without React switchIntent — bumps the in-flight HTTP fence. */
   public bumpActiveSwitchGeneration(): number {
     this.activeSwitchGeneration += 1;
+    this.clearCache();
     return this.activeSwitchGeneration;
   }
 
@@ -1168,6 +1329,7 @@ export class HTTPClient extends SimpleEventEmitter {
     const apiKeyChanged = this.apiKey !== (isValidApiKey ? cleanApiKey : null);
     
     if (apiKeyChanged) {
+      this.authGeneration += 1;
       logger.debug('🔄 API key changed, clearing HTTPClient cache to prevent loading wrong user data');
       this.clearCache();
     }
@@ -1187,7 +1349,7 @@ export class HTTPClient extends SimpleEventEmitter {
       const pidFromKey = HTTPClient.jwtClaim(cleanApiKey, 'project_id');
       const parsedPid = pidFromKey ? Number(pidFromKey) : 0;
       if (parsedPid > 0 && !this.config.projectId) {
-        this.config.projectId = parsedPid;
+        this.applyProjectId(parsedPid);
         logger.debug('🔑 SDK setApiKey inferred projectId from key', { projectId: parsedPid });
       }
     }
@@ -1357,12 +1519,12 @@ export class HTTPClient extends SimpleEventEmitter {
         if (this.isInPostLoginGrace() && accessToken) {
           const mintPid = jwtProjectIdFromToken(accessToken);
           if (mintPid) {
-            this.config.projectId = mintPid;
+            this.applyProjectId(mintPid);
           } else {
-            this.config.projectId = storedPid;
+            this.applyProjectId(storedPid);
           }
         } else {
-          this.config.projectId = storedPid;
+          this.applyProjectId(storedPid);
         }
       }
     } catch {
@@ -1376,6 +1538,8 @@ export class HTTPClient extends SimpleEventEmitter {
      * Wrapped by circuit breaker for safety! (v0.1.39!)
      */
     
+    this.assertConfigRequestIdentityCurrent(config);
+
     // Log request
     logger.debug(`HTTP ${config.method} ${url}`, {
       headers: Object.keys(headers),
@@ -1452,6 +1616,7 @@ export class HTTPClient extends SimpleEventEmitter {
         Object.assign(fetchInit, { priority: config.fetchPriority });
       }
       const response = await fetch(url, fetchInit);
+      this.assertConfigRequestIdentityCurrent(config);
 
       clearTimeout(timeoutId);
       
@@ -1484,20 +1649,23 @@ export class HTTPClient extends SimpleEventEmitter {
             __etag304Retry: true,
           } as RequestConfig);
         }
+        this.assertConfigRequestIdentityCurrent(config);
         this.captureCacheEpochFromResponse(response);
         const api304: APIResponse<T> = {
           data: null as T,
           status: 304,
           statusText: response.statusText,
           headers: this.parseHeaders(response.headers),
-          config: config,
+          config: this.sanitizeRequestConfig(config),
           duration: 0,
           timestamp: Date.now(),
           traceId: response.headers.get('X-Trace-Id') || undefined
         };
-        return this.config.responseInterceptor
+        const response304 = this.config.responseInterceptor
           ? await this.config.responseInterceptor(api304)
           : api304;
+        this.assertConfigRequestIdentityCurrent(config);
+        return response304;
       }
 
       // Clone before read — Content-Length mismatch recovery only (not brotli decode).
@@ -1506,6 +1674,7 @@ export class HTTPClient extends SimpleEventEmitter {
       let responseData: T;
       try {
         responseData = await this.parseResponse<T>(response);
+        this.assertConfigRequestIdentityCurrent(config);
       } catch (error: any) {
         const msg = String(error?.message ?? '');
         const isDecodeFailure =
@@ -1516,6 +1685,7 @@ export class HTTPClient extends SimpleEventEmitter {
           (error?.name === 'TypeError' && msg.includes('exceeds'));
 
         if (isDecodeFailure && !(config as RequestConfig & { __bodyDecodeRetry?: boolean }).__bodyDecodeRetry) {
+          this.assertConfigRequestIdentityCurrent(config);
           logger.warn('parseResponse decode failed, retrying full HTTP request once', {
             url,
             error: msg,
@@ -1533,6 +1703,7 @@ export class HTTPClient extends SimpleEventEmitter {
           });
           try {
             responseData = await this.parseResponse<T>(clonedResponse);
+            this.assertConfigRequestIdentityCurrent(config);
           } catch (cloneError: any) {
             logger.error('Cloned response parse also failed', {
               originalError: msg,
@@ -1544,6 +1715,8 @@ export class HTTPClient extends SimpleEventEmitter {
           throw error;
         }
       }
+
+      this.assertConfigRequestIdentityCurrent(config);
       
       if (!response.ok) {
         // 412 on chat index: optimistic concurrency — detail logged at throw site in catch.
@@ -1699,7 +1872,12 @@ export class HTTPClient extends SimpleEventEmitter {
             skipCache: true,
           });
         }
-        return await this.handleErrorResponse(response, responseData, config);
+        return await this.handleErrorResponse(
+          response,
+          responseData,
+          config,
+          (config as ScopedRequestConfig)._requestIdentity,
+        );
       }
 
       const apiResponse: APIResponse<T> = {
@@ -1707,11 +1885,12 @@ export class HTTPClient extends SimpleEventEmitter {
         status: response.status,
         statusText: response.statusText,
         headers: this.parseHeaders(response.headers),
-        config: config,
+        config: this.sanitizeRequestConfig(config),
         duration: 0, // Will be set by caller
         timestamp: 0, // Will be set by caller
         traceId: response.headers.get('X-Trace-Id') || undefined
       };
+      this.assertConfigRequestIdentityCurrent(config);
       this.captureCacheEpochFromResponse(response);
 
       // Сбрасываем счетчики retry для успешного URL
@@ -1728,14 +1907,17 @@ export class HTTPClient extends SimpleEventEmitter {
       }
 
       // Apply response interceptor
-      return this.config.responseInterceptor
+      const interceptedResponse = this.config.responseInterceptor
         ? await this.config.responseInterceptor(apiResponse)
         : apiResponse;
+      this.assertConfigRequestIdentityCurrent(config);
+      return interceptedResponse;
 
     } catch (error) {
       clearTimeout(timeoutId);
 
       if ((error as any)?.name === 'AbortError') {
+        this.assertConfigRequestIdentityCurrent(config);
         if (timedOut) {
           // Timer fired — genuine request timeout
           logger.error(`HTTP Timeout ${config.method} ${url}`, { timeout: config.timeout || this.config.timeout });
@@ -1780,6 +1962,11 @@ export class HTTPClient extends SimpleEventEmitter {
         throw error;
       }
 
+      // Auth errors may invalidate their own token. Preserve the server error after the
+      // request identity was checked before response handling; still reject stale transport
+      // errors below if the project changes while the request is in flight.
+      this.assertConfigRequestIdentityCurrent(config);
+
       if (isTransientBrowserNetworkError(error)) {
         noteTransientNetworkError();
         logger.debug(`HTTP transient network ${config.method} ${url}`, {
@@ -1798,7 +1985,8 @@ export class HTTPClient extends SimpleEventEmitter {
   // ============================================================================
 
   // ✅ MEMORY LEAK FIX: Глобальная защита от конкурентных refresh
-  private async attemptTokenRefresh(): Promise<boolean> {
+  private async attemptTokenRefresh(identity?: RequestIdentityContext): Promise<boolean> {
+    if (identity) this.assertRequestIdentityCurrent(identity);
     // Проверяем, не заблокирован ли refresh
     const now = Date.now();
     if (this.refreshBlockedUntil > now) {
@@ -1843,7 +2031,9 @@ export class HTTPClient extends SimpleEventEmitter {
     // Если уже идет refresh, возвращаем существующий промис
     if (this.refreshLock !== null) {
       logger.debug('Token refresh already in progress, waiting for completion');
-      return this.refreshLock;
+      const result = await this.refreshLock;
+      if (identity) this.assertRequestIdentityCurrent(identity);
+      return result;
     }
 
     // Ограничиваем количество попыток refresh (максимум 3 попытки)
@@ -1855,6 +2045,8 @@ export class HTTPClient extends SimpleEventEmitter {
     }
 
     // Создаем новый lock для refresh
+    let refreshApplied = false;
+    let staleRefreshContext = false;
     this.refreshLock = (async () => {
       let terminalRefreshFailure = false;
       try {
@@ -1899,9 +2091,11 @@ export class HTTPClient extends SimpleEventEmitter {
           },
           body: JSON.stringify({ refresh_token: refreshToken, mint_id: mintId }),
         });
+        if (identity) this.assertRequestIdentityCurrent(identity);
 
         if (response.ok) {
           const data = await response.json();
+          if (identity) this.assertRequestIdentityCurrent(identity);
 
           // Обновляем токены в storage
           if (getStorageItem('access_token')) {
@@ -1915,6 +2109,7 @@ export class HTTPClient extends SimpleEventEmitter {
           }
 
           // Обновляем токены в SDK
+          refreshApplied = true;
           this.setAuthToken(data.access_token);
           if (data.api_key) this.setApiKey(data.api_key);
 
@@ -1942,6 +2137,7 @@ export class HTTPClient extends SimpleEventEmitter {
           let bodyText = '';
           try {
             bodyText = (await response.text()).toLowerCase();
+            if (identity) this.assertRequestIdentityCurrent(identity);
           } catch {
             bodyText = '';
           }
@@ -1959,13 +2155,17 @@ export class HTTPClient extends SimpleEventEmitter {
           return false;
         }
       } catch (error) {
-        logger.error('Token refresh failed:', error);
-        if (isBackendReconnectingError(error)) {
-          this.refreshAttempts = Math.max(0, this.refreshAttempts - 1);
-          dispatchBackendReconnectingEvent();
-          return false;
+        if (identity && !this.isRequestIdentityCurrent(identity)) {
+          staleRefreshContext = true;
+        } else {
+          logger.error('Token refresh failed:', error);
+          if (isBackendReconnectingError(error)) {
+            this.refreshAttempts = Math.max(0, this.refreshAttempts - 1);
+            dispatchBackendReconnectingEvent();
+            return false;
+          }
+          terminalRefreshFailure = true;
         }
-        terminalRefreshFailure = true;
       } finally {
         // ✅ MEMORY LEAK FIX: Сбрасываем глобальную глубину и освобождаем lock
         // Сбрасываем только если это был последний уровень (глубина вернется к 0)
@@ -1974,6 +2174,11 @@ export class HTTPClient extends SimpleEventEmitter {
           this.globalRefreshDepth--;
         }
         this.refreshLock = null;
+      }
+
+      if (staleRefreshContext || (identity && !refreshApplied && !this.isRequestIdentityCurrent(identity))) {
+        this.retryPendingRequests(false, this.createStaleRequestIdentityError(identity));
+        return false;
       }
 
       // Terminal auth failure only — never logout on deploy recycle / edge warm-up (G-A24).
@@ -2032,7 +2237,7 @@ export class HTTPClient extends SimpleEventEmitter {
   }
 
   // ✅ MEMORY LEAK FIX: Повторение или отклонение ожидающих запросов
-  private retryPendingRequests(success: boolean): void {
+  private retryPendingRequests(success: boolean, failure?: Error): void {
     // ✅ MEMORY LEAK FIX: Проверяем глубину рекурсии для предотвращения бесконечных циклов
     if (this.retryRecursionDepth >= HTTPClient.MAX_RETRY_RECURSION_DEPTH) {
       logger.error(`🚫 Max retry recursion depth (${this.retryRecursionDepth}) reached, rejecting all pending requests to prevent infinite loop`);
@@ -2079,7 +2284,7 @@ export class HTTPClient extends SimpleEventEmitter {
         pending.forEach(({ config, resolve, reject, startTime }) => {
           // Повторяем запрос через makeHTTPRequest
           // ✅ MEMORY LEAK FIX: Обрабатываем ошибки чтобы предотвратить накопление промисов
-          this.makeHTTPRequest(config)
+          this.request(config)
             .then((response) => {
               this.retryRecursionDepth = 0; // Сбрасываем при успехе
               resolve(response);
@@ -2098,7 +2303,7 @@ export class HTTPClient extends SimpleEventEmitter {
       } else {
         // Отклоняем все ожидающие запросы
         logger.debug(`Rejecting ${pending.length} pending requests after failed token refresh (recursion depth: ${this.retryRecursionDepth})`);
-        const error = new UnauthorizedError('Token refresh failed');
+        const error = failure ?? new UnauthorizedError('Token refresh failed');
         pending.forEach(({ reject }) => {
           reject(error);
         });
@@ -2311,7 +2516,13 @@ export class HTTPClient extends SimpleEventEmitter {
     }
   }
 
-  private async handleErrorResponse(response: Response, data: any, config?: RequestConfig): Promise<APIResponse<any> | never> {
+  private async handleErrorResponse(
+    response: Response,
+    data: any,
+    config?: RequestConfig,
+    identity?: RequestIdentityContext,
+  ): Promise<APIResponse<any> | never> {
+    if (identity) this.assertRequestIdentityCurrent(identity);
     // ✅ CRITICAL: FastAPI returns errors directly in data, not in data.error
     // Structure: { detail: "error message" } for HTTPException
     const errorData = data?.error || data;
@@ -2556,10 +2767,12 @@ export class HTTPClient extends SimpleEventEmitter {
                 `Post-login grace: retrying ${url} with newer token from storage` +
                   (sessionMiss ? ' (session_not_found)' : ''),
               );
-              return this.request<any>({
+            const retryResponse = await this.request<any>({
                 ...config,
                 _postLoginMeRetry: true,
               } as RequestConfig);
+            if (identity) this.assertRequestIdentityCurrent(identity);
+            return retryResponse;
             }
           }
           // Dead JTI / stale epoch → clear client so tabs stop hammering (AUTH-RACE-02).
@@ -2759,7 +2972,9 @@ export class HTTPClient extends SimpleEventEmitter {
           });
 
           // Запускаем refresh (он обработает очередь после завершения)
-          const refreshResult = await this.attemptTokenRefresh();
+          if (identity) this.assertRequestIdentityCurrent(identity);
+          const refreshResult = await this.attemptTokenRefresh(identity);
+          if (identity) this.assertRequestIdentityCurrent(identity);
           
           if (refreshResult) {
             logger.debug(`✅ Token refreshed for ${url}, request will be retried from queue`);
@@ -3041,14 +3256,15 @@ export class HTTPClient extends SimpleEventEmitter {
 
   private async publishCachedGet<T>(
     cacheKey: string,
-    config: RequestConfig,
+    config: ScopedRequestConfig,
     response: APIResponse<T>,
     fence: CacheWriteFence,
+    identity: RequestIdentityContext,
   ): Promise<void> {
-    if (fence.invalidated) return;
+    if (fence.invalidated || !this.isRequestIdentityCurrent(identity)) return;
 
     this.setCache(cacheKey, response);
-    const proteinCacheWrite = this.saveToProteinCache(config, response);
+    const proteinCacheWrite = this.saveToProteinCache(config, response, identity);
     fence.proteinCacheWrite = proteinCacheWrite;
     try {
       await proteinCacheWrite;
@@ -3059,11 +3275,14 @@ export class HTTPClient extends SimpleEventEmitter {
     }
   }
 
-  private getCacheKey(config: RequestConfig): string {
+  private getCacheKey(config: RequestConfig, identity?: RequestIdentityContext): string {
     const params = config.params ? `?${new URLSearchParams(config.params).toString()}` : '';
-    const pid = this.cacheProjectScope(config);
-    const gen = config.switchGeneration ?? this.activeSwitchGeneration;
-    return `${config.method}:${config.url}${params}:pid=${pid}:sw=${gen}`;
+    const context = identity ?? (config as ScopedRequestConfig)._requestIdentity;
+    const pid = context?.projectScope ?? this.cacheProjectScope(config);
+    const authGeneration = context?.authGeneration ?? this.authGeneration;
+    const userId = context?.userId ?? 'unknown';
+    const switchGeneration = context?.switchGeneration ?? config.switchGeneration ?? this.activeSwitchGeneration;
+    return `${config.method}:${config.url}${params}:auth=${authGeneration}:user=${userId}:pid=${pid}:sw=${switchGeneration}`;
   }
 
   private isCurrentOrUnscopedCacheKey(cacheKey: string): boolean {
@@ -3088,34 +3307,165 @@ export class HTTPClient extends SimpleEventEmitter {
     if (explicitHeader != null) {
       return normalizeProjectId(explicitHeader)?.toString() ?? `invalid:${explicitHeader}`;
     }
+    const context = (config as ScopedRequestConfig)._requestIdentity;
+    if (context) return context.projectScope;
     const configured = this.config.projectId;
     return normalizeProjectId(configured)?.toString() ?? String(configured ?? '');
   }
 
   private cacheProjectId(config: RequestConfig): number | undefined {
     return normalizeProjectId(
-      readProjectIdHeader(config.headers) ?? this.config.projectId,
+      readProjectIdHeader(config.headers) ??
+        (config as ScopedRequestConfig)._requestIdentity?.projectScope ??
+        this.config.projectId,
     );
   }
 
   private cacheUserId(): number | undefined {
-    if (!this.authToken) return undefined;
+    return this.userIdFromToken(this.authToken);
+  }
+
+  private userIdFromToken(token: string | null): number | undefined {
+    if (!token) return undefined;
     try {
-      const tokenParts = this.authToken.split('.');
-      if (tokenParts.length !== 3) return undefined;
-      const payload = JSON.parse(atob(tokenParts[1])) as { user_id?: unknown };
-      const userId = Number(payload.user_id);
+      const userId = Number(HTTPClient.jwtClaim(token, 'user_id'));
       return Number.isSafeInteger(userId) && userId > 0 ? userId : undefined;
     } catch {
       return undefined;
     }
   }
 
+  private configuredProjectScope(): string {
+    return normalizeProjectId(this.config.projectId)?.toString() ?? String(this.config.projectId ?? '');
+  }
+
+  private captureRequestIdentity(config: RequestConfig): RequestIdentityContext {
+    const authToken = this.authToken;
+    const apiKey = this.apiKey;
+    const credentials = { authToken, apiKey };
+    const initial = Object.freeze({
+      authGeneration: this.authGeneration,
+      hasBearer: Boolean(authToken?.trim()),
+      userId: this.userIdFromToken(authToken),
+      projectScope: this.cacheProjectScope(config),
+      configuredProjectScope: this.configuredProjectScope(),
+      switchGeneration: config.switchGeneration ?? this.activeSwitchGeneration,
+    });
+    const scopedConfig = config as ScopedRequestConfig;
+    scopedConfig._requestIdentity = initial;
+    this.requestCredentials.set(initial, credentials);
+
+    // Resolve route-specific project/header rules once, before any cache lookup.
+    const requestUrl = this.buildURL(config.url, config.params);
+    const headers = this.buildHeaders(config.headers ?? {}, requestUrl, config);
+    const authorization = headers.Authorization ?? headers.authorization ?? '';
+    const actualToken = String(authorization).replace(/^Bearer\s+/i, '').trim();
+    const userId = this.userIdFromToken(actualToken || null);
+    const projectHeader = readProjectIdHeader(headers);
+    const projectScope = projectHeader == null
+      ? initial.projectScope
+      : normalizeProjectId(projectHeader)?.toString() ?? `invalid:${projectHeader}`;
+    const identity = Object.freeze({
+      ...initial,
+      hasBearer: Boolean(actualToken),
+      userId,
+      projectScope,
+    });
+    if (identity !== initial) {
+      this.requestCredentials.set(identity, credentials);
+    }
+    this.requestHeaders.set(identity, headers);
+    return identity;
+  }
+
+  private buildBatchHeaders(identity: RequestIdentityContext): Record<string, string> {
+    const requestHeaders = this.requestHeaders.get(identity) ?? {};
+    const allowed = new Set([
+      'authorization',
+      'x-api-key',
+      'x-project-id',
+      'x-user-id',
+      HTTPClient.CACHE_EPOCH_HEADER.toLowerCase(),
+      HTTPClient.API_KEY_CACHE_EPOCH_HEADER.toLowerCase(),
+      'x-auth-mint-grace',
+      'x-agentstack-env',
+      'x-as-demo',
+      'x-as-demo-mode',
+      'x-as-demo-id',
+      'x-csrf-token',
+      'x-request-id',
+      'x-trace-id',
+    ]);
+    return Object.fromEntries(
+      Object.entries(requestHeaders).filter(([name]) => allowed.has(name.toLowerCase())),
+    );
+  }
+
+  private isRequestIdentityCurrent(identity: RequestIdentityContext): boolean {
+    return (
+      identity.authGeneration === this.authGeneration &&
+      identity.switchGeneration === this.activeSwitchGeneration &&
+      identity.configuredProjectScope === this.configuredProjectScope()
+    );
+  }
+
+  private assertRequestIdentityCurrent(identity: RequestIdentityContext): void {
+    if (!this.isRequestIdentityCurrent(identity)) throw this.createStaleRequestIdentityError(identity);
+  }
+
+  private createStaleRequestIdentityError(
+    identity?: Pick<RequestIdentityContext, 'switchGeneration' | 'configuredProjectScope'>,
+  ): Error {
+    if (
+      identity &&
+      (identity.switchGeneration !== this.activeSwitchGeneration ||
+        identity.configuredProjectScope !== this.configuredProjectScope())
+    ) {
+      return this.createStaleProjectScopeError();
+    }
+    const error = new Error('Request cancelled because the authenticated project context changed') as Error & { code: string };
+    error.name = 'AbortError';
+    error.code = 'auth_context_changed';
+    return error;
+  }
+
+  private createStaleProjectScopeError(): UnauthorizedError {
+    return new UnauthorizedError('Request belongs to a previous project scope', {
+      code: 'stale_project_scope',
+    });
+  }
+
+  private sanitizeRequestConfig(config: RequestConfig): RequestConfig {
+    const sanitizedConfig = {
+      ...config,
+      params: snapshotQueryParams(config.params),
+    };
+    if (!config.headers) return sanitizedConfig;
+    const secretHeaders = new Set([
+      'authorization',
+      'x-api-key',
+      'x-user-token',
+      'x-auth-token',
+      'x-refresh-token',
+      'cookie',
+    ]);
+    const headers = Object.fromEntries(
+      Object.entries(config.headers).filter(([name]) => !secretHeaders.has(name.toLowerCase())),
+    );
+    return { ...sanitizedConfig, headers };
+  }
+
+  private assertConfigRequestIdentityCurrent(config?: RequestConfig): void {
+    const identity = (config as ScopedRequestConfig | undefined)?._requestIdentity;
+    if (identity) this.assertRequestIdentityCurrent(identity);
+  }
+
   /**
    * Построить queryKey из requestConfig для protein cache
    */
-  private buildQueryKey(config: RequestConfig): string[] {
+  private buildQueryKey(config: RequestConfig, identity?: RequestIdentityContext): string[] {
     const parts = [config.method, config.url];
+    const context = identity ?? (config as ScopedRequestConfig)._requestIdentity;
     
     // Добавить параметры если есть
     if (config.params) {
@@ -3126,9 +3476,12 @@ export class HTTPClient extends SimpleEventEmitter {
     }
     
     // Project scope must match the actual request header, not only SDK defaults.
-    const projectScope = this.cacheProjectScope(config);
+    const projectScope = context?.projectScope ?? this.cacheProjectScope(config);
     if (projectScope) {
       parts.push(`project_id=${projectScope}`);
+    }
+    if (context?.userId !== undefined) {
+      parts.push(`user_id=${context.userId}`);
     }
     
     return parts;
@@ -3138,34 +3491,27 @@ export class HTTPClient extends SimpleEventEmitter {
    * Сохранить ответ в protein cache
    */
   private async saveToProteinCache<T>(
-    config: RequestConfig,
-    response: APIResponse<T>
+    config: ScopedRequestConfig,
+    response: APIResponse<T>,
+    identity: RequestIdentityContext,
   ): Promise<void> {
-    if (!this.proteinCache || config.method !== HTTPMethod.GET) {
+    if (
+      !this.proteinCache ||
+      config.method !== HTTPMethod.GET ||
+      identity.userId === undefined ||
+      !this.isRequestIdentityCurrent(identity)
+    ) {
       return;
     }
 
     try {
-      const queryKey = this.buildQueryKey(config);
+      const queryKey = this.buildQueryKey(config, identity);
       
       // Извлечь project_id и user_id из headers если есть
-      const projectId = this.cacheProjectId(config);
+      const projectId = normalizeProjectId(identity.projectScope);
       
       // Попытаться извлечь user_id из токена
-      let userId: number | undefined;
-      if (this.authToken) {
-        try {
-          const tokenParts = this.authToken.split('.');
-          if (tokenParts.length === 3) {
-            const payload = JSON.parse(atob(tokenParts[1]));
-            if (payload.user_id) {
-              userId = payload.user_id;
-            }
-          }
-        } catch (error) {
-          // Игнорировать ошибки парсинга токена
-        }
-      }
+      const userId = identity.userId;
 
       await this.proteinCache.set(
         queryKey,
@@ -3215,11 +3561,23 @@ export class HTTPClient extends SimpleEventEmitter {
   }
 
   public clearCache(): void {
+    const pendingProteinWrites: Promise<void>[] = [];
+    for (const fences of this.activeCacheWriteFences.values()) {
+      for (const fence of fences) {
+        fence.invalidated = true;
+        if (fence.proteinCacheWrite) pendingProteinWrites.push(fence.proteinCacheWrite);
+      }
+    }
+    this.requestQueue.clear();
+    this.requestQueueTimestamps.clear();
+    this.requestBatcher?.clear();
     this.cache.clear();
     // Clear the persistent ProteinCache (IndexedDB) so a newly-logged-in user
     // never sees a previous user's cached responses during the 5-minute TTL window.
     if (this.proteinCache) {
-      this.proteinCache.clear().catch((e) => {
+      void Promise.all(pendingProteinWrites.map((write) => write.catch(() => {})))
+        .then(() => this.proteinCache?.clear())
+        .catch((e) => {
         // Best-effort: log but don't block the caller
         console.warn('[HTTPClient] Failed to clear ProteinCache:', e);
       });
@@ -3505,7 +3863,7 @@ export class HTTPClient extends SimpleEventEmitter {
       method: config.method || HTTPMethod.GET,
       headers: defaultHeaders,
       body: config.body,
-      params: config.params,
+      params: snapshotQueryParams(config.params),
       timeout:
         config.timeout ??
         (config.useAiTimeout
@@ -3725,11 +4083,17 @@ export class HTTPClient extends SimpleEventEmitter {
   }
 
   private buildHeaders(customHeaders: Record<string, string>, url?: string, config?: RequestConfig): Record<string, string> {
+    const identity = (config as ScopedRequestConfig | undefined)?._requestIdentity;
+    const credentials = identity ? this.requestCredentials.get(identity) : undefined;
+    const authToken = identity ? credentials?.authToken ?? null : this.authToken;
+    const apiKey = identity ? credentials?.apiKey ?? null : this.apiKey;
+    const hasRequestIdentity = Boolean(identity);
     // ✅ CRITICAL FIX: Загружаем токены из localStorage, если они отсутствуют
     // Hosted guest (skipStorageTokenHydration): never inherit SPA ecosystem JWT.
     if (
+      !hasRequestIdentity &&
       typeof window !== 'undefined' &&
-      (!this.authToken || !this.apiKey) &&
+      (!authToken || !apiKey) &&
       !this.config.skipStorageTokenHydration
     ) {
       this.refreshTokensFromStorage();
@@ -3779,20 +4143,20 @@ export class HTTPClient extends SimpleEventEmitter {
 
     // Debug logging (logger automatically disables in production)
     logger.debug('SDK buildHeaders debug', {
-      hasAuthToken: !!this.authToken,
-      authTokenLength: this.authToken?.length || 0,
-      hasApiKey: !!this.apiKey,
-      apiKeyLength: this.apiKey?.length || 0,
+      hasAuthToken: !!authToken,
+      authTokenLength: authToken?.length || 0,
+      hasApiKey: !!apiKey,
+      apiKeyLength: apiKey?.length || 0,
       url: url,
-      authTokenPreview: this.authToken ? maskSecretForLog(this.authToken) : 'null',
-      apiKeyPreview: this.apiKey ? maskSecretForLog(this.apiKey) : 'null',
+      authTokenPreview: authToken ? maskSecretForLog(authToken) : 'null',
+      apiKeyPreview: apiKey ? maskSecretForLog(apiKey) : 'null',
       customHeadersKeys: Object.keys(customHeaders)
     });
 
     // Add Authorization header if token exists and is valid
-    if (this.authToken && typeof this.authToken === 'string' && this.authToken.trim().length > 0) {
+    if (authToken && typeof authToken === 'string' && authToken.trim().length > 0) {
       // Remove any leading/trailing whitespace, newlines, and invalid characters
-      let cleanToken = this.authToken.trim()
+      let cleanToken = authToken.trim()
         .replace(/^[,\s\n\r]+/g, '') // Remove leading commas, spaces, newlines
         .replace(/[,\s\n\r]+$/g, '')  // Remove trailing commas, spaces, newlines
         .replace(/\s+/g, '');         // Remove all internal whitespace
@@ -3827,8 +4191,8 @@ export class HTTPClient extends SimpleEventEmitter {
         delete headers['Authorization'];
         logger.warn('❌ Authorization header NOT set - token is empty after cleaning', {
           url,
-          originalTokenLength: this.authToken.length,
-          originalTokenPreview: maskSecretForLog(this.authToken)
+          originalTokenLength: authToken.length,
+          originalTokenPreview: maskSecretForLog(authToken)
         });
       }
     } else {
@@ -3838,9 +4202,9 @@ export class HTTPClient extends SimpleEventEmitter {
       // Anonymous / API-key-only / post-logout: missing Bearer is expected — avoid WARN spam in console.
       logger.debug('Authorization header not set (no bearer token)', {
         url,
-        hasAuthToken: !!this.authToken,
-        authTokenType: typeof this.authToken,
-        authTokenLength: this.authToken?.length || 0
+        hasAuthToken: !!authToken,
+        authTokenType: typeof authToken,
+        authTokenLength: authToken?.length || 0
       });
     }
 
@@ -3856,13 +4220,13 @@ export class HTTPClient extends SimpleEventEmitter {
     const callerApiKey = headers['X-API-Key'] || headers['x-api-key'];
     if (
       !callerApiKey &&
-      this.apiKey &&
-      typeof this.apiKey === 'string' &&
-      this.apiKey.trim().length > 0 &&
+      apiKey &&
+      typeof apiKey === 'string' &&
+      apiKey.trim().length > 0 &&
       !isRefreshEndpoint
     ) {
       // Remove any leading/trailing whitespace, newlines, and invalid characters
-      let cleanApiKey = this.apiKey.trim()
+      let cleanApiKey = apiKey.trim()
         .replace(/^[,\s\n\r]+/g, '') // Remove leading commas, spaces, newlines
         .replace(/[,\s\n\r]+$/g, '')  // Remove trailing commas, spaces, newlines
         .replace(/\s+/g, '');         // Remove all internal whitespace
@@ -3878,17 +4242,17 @@ export class HTTPClient extends SimpleEventEmitter {
       } else {
         logger.warn('❌ X-API-Key header NOT set - API key is empty after cleaning', {
           url,
-          originalApiKeyLength: this.apiKey.length,
-          originalApiKeyPreview: maskSecretForLog(this.apiKey)
+          originalApiKeyLength: apiKey.length,
+          originalApiKeyPreview: maskSecretForLog(apiKey)
         });
       }
     } else if (!callerApiKey) {
       // Session/JWT-only browser clients often have no API key; public routes need neither — debug only.
       logger.debug('X-API-Key header not set', {
         url,
-        hasApiKey: !!this.apiKey,
-        apiKeyType: typeof this.apiKey,
-        apiKeyLength: this.apiKey?.length || 0,
+        hasApiKey: !!apiKey,
+        apiKeyType: typeof apiKey,
+        apiKeyLength: apiKey?.length || 0,
         isRefreshEndpoint
       });
     }
@@ -3916,8 +4280,8 @@ export class HTTPClient extends SimpleEventEmitter {
 
     if (isAuthEndpoint && url && url.includes('/auth/login')) {
       headers['X-Project-ID'] = String(ECOSYSTEM_PROJECT_ID);
-    } else if (isSwitchProject && this.authToken?.trim()) {
-      const switchPid = jwtProjectIdFromToken(this.authToken);
+    } else if (isSwitchProject && authToken?.trim()) {
+      const switchPid = jwtProjectIdFromToken(authToken);
       headers['X-Project-ID'] = String(
         switchPid != null && Number.isFinite(switchPid) ? switchPid : ECOSYSTEM_PROJECT_ID,
       );
@@ -3937,21 +4301,27 @@ export class HTTPClient extends SimpleEventEmitter {
       }
     } else if (storageUrlProjectId) {
       headers['X-Project-ID'] = storageUrlProjectId;
-    } else if (!hasProjectIdHeader && this.config.projectId) {
-      headers['X-Project-ID'] = String(this.config.projectId);
+    } else if (!hasProjectIdHeader && (identity?.projectScope || this.config.projectId)) {
+      headers['X-Project-ID'] = identity?.projectScope || String(this.config.projectId);
     }
 
     // PAT / identity / user catalog: align header with JWT pid (G-A155 / G-A157).
     if (
       url &&
       isUserScopedSessionPath(url) &&
-      this.authToken &&
-      this.authToken.trim().length > 0
+      authToken &&
+      authToken.trim().length > 0
     ) {
-      const jwtPid = jwtProjectIdFromToken(this.authToken);
+      const jwtPid = jwtProjectIdFromToken(authToken);
       if (jwtPid != null && Number.isFinite(jwtPid) && jwtPid > 0) {
         headers['X-Project-ID'] = String(jwtPid);
       }
+    }
+
+    const overviewProjectId =
+      url && isProjectOverviewApiPath(url) ? requestProjectId(url) : null;
+    if (overviewProjectId != null) {
+      headers['X-Project-ID'] = String(overviewProjectId);
     }
 
     // V3.2 H1: shared resolveRequestProjectContext — one identity Bearer, header is the workspace.
@@ -3967,16 +4337,16 @@ export class HTTPClient extends SimpleEventEmitter {
     }
     let omittedBearerForMismatch = false;
     if (
-      this.authToken &&
-      this.authToken.trim().length > 0 &&
+      authToken &&
+      authToken.trim().length > 0 &&
       !isAuthEndpoint &&
       !presetMatchesHeader
     ) {
       const headerPidRaw = headers['X-Project-ID'] || headers['x-project-id'] || '';
       const binding = resolveRequestProjectContext({
         headerProjectId: headerPidRaw ? Number(headerPidRaw) : null,
-        jwtProjectId: jwtProjectIdFromToken(this.authToken),
-        vaultToken: this.authToken,
+        jwtProjectId: jwtProjectIdFromToken(authToken),
+        vaultToken: authToken,
         requestPath: url || '',
       });
       if (binding.projectId) {
@@ -3992,21 +4362,21 @@ export class HTTPClient extends SimpleEventEmitter {
           config.omittedBearerForMismatch = true;
         }
       } else {
-        headers['Authorization'] = `Bearer ${this.authToken}`;
+        headers['Authorization'] = `Bearer ${authToken}`;
       }
     }
 
     // Add user context for authenticated requests (skip for auth endpoints)
     // Do not attach X-User-ID when Bearer was omitted for project mismatch (guest scope).
     if (
-      this.authToken &&
-      this.authToken.trim().length > 0 &&
+      authToken &&
+      authToken.trim().length > 0 &&
       !isAuthEndpoint &&
       !omittedBearerForMismatch
     ) {
       // Extract user_id from JWT token (simple decode without validation for header)
       try {
-        const tokenParts = this.authToken.split('.');
+        const tokenParts = authToken.split('.');
         if (tokenParts.length === 3) {
           const payload = JSON.parse(atob(tokenParts[1]));
           if (payload.user_id) {
@@ -4023,8 +4393,8 @@ export class HTTPClient extends SimpleEventEmitter {
     if (this.config.demoMode) {
       headers['X-AS-Demo'] = '1';
       headers['X-AS-Demo-Mode'] = this.config.demoMode;
-      if (this.config.projectId) {
-        headers['X-AS-Demo-Id'] = String(this.config.projectId);
+      if (identity?.projectScope || this.config.projectId) {
+        headers['X-AS-Demo-Id'] = identity?.projectScope || String(this.config.projectId);
       }
     }
 
@@ -4143,7 +4513,9 @@ export class HTTPClient extends SimpleEventEmitter {
   // ============================================================================
 
   public updateConfig(newConfig: Partial<SDKConfig>): void {
-    this.config = { ...this.config, ...newConfig };
+    const { projectId, ...rest } = newConfig;
+    this.config = { ...this.config, ...rest };
+    if (projectId !== undefined) this.applyProjectId(projectId);
   }
 
   public getConfig(): Required<SDKConfig> {

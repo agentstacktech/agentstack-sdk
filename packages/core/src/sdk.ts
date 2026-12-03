@@ -817,15 +817,10 @@ export class AgentStackSDK extends SimpleEventEmitter {
     if (!pid) {
       throw new AgentStackError('updateProjectId: invalid project id');
     }
-    const prev = this.config.projectId;
-    this.config.projectId = pid;
     if (typeof this.httpClient.setProjectId === 'function') {
       this.httpClient.setProjectId(pid);
     }
-    if (prev !== pid && typeof this.httpClient.bumpActiveSwitchGeneration === 'function') {
-      this.httpClient.bumpActiveSwitchGeneration();
-    }
-    this.httpClient.updateConfig({ projectId: pid });
+    this.config.projectId = pid;
     this.emit('project:changed', { projectId: pid });
   }
 

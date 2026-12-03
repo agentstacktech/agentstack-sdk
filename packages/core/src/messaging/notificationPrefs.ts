@@ -88,7 +88,11 @@ export type NotifyDigestDepth = {
 };
 
 export type NotificationPrefsSnapshot = {
-  prefs?: { categories?: Record<string, NotifyCategoryPref> };
+  prefs?: {
+    categories?: Record<string, NotifyCategoryPref>;
+    quiet_hours?: { start?: string; end?: string; tz?: string };
+    digest_mode?: string;
+  };
   sources?: NotificationSourceRow[];
   enabled_kinds?: string[];
   bot_channels?: string[];

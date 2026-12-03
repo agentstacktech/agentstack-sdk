@@ -20,6 +20,8 @@ export interface IndexCacheConfig {
   defaultTTL?: number;
 }
 
+const INDEX_CACHE_BATCH_SIZE = 256;
+
 export class IndexCache {
   private dbName: string;
   private storeName: string;
@@ -181,6 +183,85 @@ export class IndexCache {
       request.onsuccess = () => {
         resolve();
       };
+    });
+  }
+
+  /** Read index rows only for known cache IDs through the existing secondary index. */
+  async getByCacheKeys(cacheKeys: readonly string[]): Promise<IndexEntry[]> {
+    const uniqueKeys = [...new Set(cacheKeys)];
+    if (uniqueKeys.length === 0) return [];
+    await this.init();
+
+    const entries: IndexEntry[] = [];
+    for (let offset = 0; offset < uniqueKeys.length; offset += INDEX_CACHE_BATCH_SIZE) {
+      const batch = await this.getByCacheKeyBatch(uniqueKeys.slice(offset, offset + INDEX_CACHE_BATCH_SIZE));
+      entries.push(...batch);
+    }
+    return entries;
+  }
+
+  private async getByCacheKeyBatch(cacheKeys: readonly string[]): Promise<IndexEntry[]> {
+
+    return new Promise((resolve, reject) => {
+      if (!this.db) {
+        reject(new Error('Database not initialized'));
+        return;
+      }
+
+      const transaction = this.db.transaction([this.storeName], 'readonly');
+      const index = transaction.objectStore(this.storeName).index('cacheKey');
+      const entries: IndexEntry[] = [];
+      for (const cacheKey of cacheKeys) {
+        const request = index.getAll(IDBKeyRange.only(cacheKey));
+        request.onsuccess = () => entries.push(...(request.result as IndexEntry[]));
+      }
+      transaction.oncomplete = () => resolve(entries);
+      transaction.onerror = () => reject(new Error(`Failed to read cache index rows: ${transaction.error}`));
+      transaction.onabort = () => reject(new Error(`Failed to read cache index rows: ${transaction.error}`));
+    });
+  }
+
+  /** Delete only query-key rows that still point at the expected scoped cache ID. */
+  async deleteMatching(
+    entries: readonly Pick<IndexEntry, 'queryKey' | 'cacheKey'>[],
+  ): Promise<number> {
+    const uniqueEntries = [...new Map(entries.map((entry) => [entry.queryKey, entry])).values()];
+    if (uniqueEntries.length === 0) return 0;
+    await this.init();
+
+    let deleted = 0;
+    for (let offset = 0; offset < uniqueEntries.length; offset += INDEX_CACHE_BATCH_SIZE) {
+      deleted += await this.deleteMatchingBatch(uniqueEntries.slice(offset, offset + INDEX_CACHE_BATCH_SIZE));
+    }
+    return deleted;
+  }
+
+  private async deleteMatchingBatch(
+    entries: readonly Pick<IndexEntry, 'queryKey' | 'cacheKey'>[],
+  ): Promise<number> {
+
+    return new Promise((resolve, reject) => {
+      if (!this.db) {
+        reject(new Error('Database not initialized'));
+        return;
+      }
+
+      const transaction = this.db.transaction([this.storeName], 'readwrite');
+      const store = transaction.objectStore(this.storeName);
+      let deleted = 0;
+      for (const entry of entries) {
+        const request = store.get(entry.queryKey);
+        request.onsuccess = () => {
+          const current = request.result as IndexEntry | undefined;
+          if (current?.cacheKey === entry.cacheKey) {
+            store.delete(entry.queryKey);
+            deleted += 1;
+          }
+        };
+      }
+      transaction.oncomplete = () => resolve(deleted);
+      transaction.onerror = () => reject(new Error(`Failed to delete cache index rows: ${transaction.error}`));
+      transaction.onabort = () => reject(new Error(`Failed to delete cache index rows: ${transaction.error}`));
     });
   }
 

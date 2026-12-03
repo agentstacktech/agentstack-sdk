@@ -110,6 +110,11 @@ export function requestProjectId(
   return null;
 }
 
+/** Project overview is an explicitly selected workspace resource; a foreign JWT is not its bearer. */
+export function isProjectOverviewApiPath(urlOrPath: string): boolean {
+  return /^\/api\/projects\/\d+\/overview\/?$/i.test(normalizeApiPath(urlOrPath));
+}
+
 /** Request targets a pid other than the live workspace header. */
 export function isForeignProjectRequest(
   urlOrPath: string,

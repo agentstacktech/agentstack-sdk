@@ -29,6 +29,7 @@ function makeWarmingResponse(retryAfter = '5'): Partial<Response> {
     }),
     json: async () => body,
     text: async () => text,
+    arrayBuffer: async () => new TextEncoder().encode(text).buffer,
     clone: function (this: Response) {
       return this;
     },
@@ -82,6 +83,7 @@ describe('HTTPClient API warming 503', () => {
         headers: new Headers({ 'Content-Type': 'application/json' }),
         json: async () => ({ success: true, data: { user_id: 1 } }),
         text: async () => '{"success":true}',
+        arrayBuffer: async () => new TextEncoder().encode('{"success":true}').buffer,
         clone: function (this: Response) {
           return this;
         },

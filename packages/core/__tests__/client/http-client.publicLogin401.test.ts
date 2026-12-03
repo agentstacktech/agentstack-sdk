@@ -3,10 +3,13 @@
  * @jest-environment jsdom
  */
 
+import { TextDecoder, TextEncoder } from 'util';
 import { HTTPClient } from '../../src/client/http-client';
 import { AuthStateStore } from '../../src/utils/auth-state';
 import { UnauthorizedError } from '../../src/types/shared/HTTPTypes';
 import { cleanupMocks } from '../setup';
+
+global.TextDecoder = TextDecoder;
 
 function makeJwt(jti: string): string {
   const header = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url');
@@ -29,6 +32,7 @@ function makeJsonResponse(init: {
     headers: new Headers({ 'Content-Type': 'application/json' }),
     json: async () => init.body,
     text: async () => text,
+    arrayBuffer: async () => new TextEncoder().encode(text).buffer,
     clone: function (this: Response) {
       return this;
     },

@@ -20,6 +20,7 @@ function makeJsonResponse(init: {
     headers: new Headers({ 'Content-Type': 'application/json' }),
     json: async () => init.body,
     text: async () => text,
+    arrayBuffer: async () => new TextEncoder().encode(text).buffer,
     clone: function (this: Response) {
       return this;
     },

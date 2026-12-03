@@ -64,6 +64,35 @@
     "expect": { "mode": "guest", "projectId": 2, "hasBearer": false }
   },
   {
+    "id": "project-overview-mismatch-with-foreign-vault",
+    "input": {
+      "headerProjectId": 2,
+      "jwtProjectId": 1,
+      "vaultToken": "h.eyJwcm9qZWN0X2lkIjoxfQ==.s",
+      "requestPath": "/api/projects/2/overview"
+    },
+    "expect": { "mode": "guest", "projectId": 2, "hasBearer": false }
+  },
+  {
+    "id": "project-overview-path-scope-without-header",
+    "input": {
+      "jwtProjectId": 1,
+      "vaultToken": "h.eyJwcm9qZWN0X2lkIjoxfQ==.s",
+      "requestPath": "/api/projects/2/overview"
+    },
+    "expect": { "mode": "guest", "projectId": 2, "hasBearer": false }
+  },
+  {
+    "id": "project-overview-path-overrides-conflicting-header",
+    "input": {
+      "headerProjectId": 3,
+      "jwtProjectId": 2,
+      "vaultToken": "h.eyJwcm9qZWN0X2lkIjoyfQ==.s",
+      "requestPath": "/api/projects/2/overview"
+    },
+    "expect": { "mode": "shell", "projectId": 2, "hasBearer": true }
+  },
+  {
     "id": "shell-vault-header-match",
     "input": {
       "headerProjectId": 7,

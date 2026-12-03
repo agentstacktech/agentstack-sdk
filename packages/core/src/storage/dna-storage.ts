@@ -27,6 +27,8 @@ export interface DNAStorageConfig {
   version?: number;
 }
 
+const SCOPED_CACHE_BATCH_SIZE = 256;
+
 export class DNAStorage {
   private dbName: string;
   private storeName: string;
@@ -261,6 +263,98 @@ export class DNAStorage {
           resolve(results);
         }
       };
+    });
+  }
+
+  /** Return IDs for an exact project/user scope without materializing cached payloads. */
+  async findIdsByProjectAndUser(projectId: number | undefined, userId: number): Promise<string[]> {
+    if (projectId === undefined) return this.findIdsByIndex('user_id', userId);
+
+    const [projectIds, userIds] = await Promise.all([
+      this.findIdsByIndex('project_id', projectId),
+      this.findIdsByIndex('user_id', userId),
+    ]);
+    const userIdSet = new Set(userIds);
+    return projectIds.filter((id) => userIdSet.has(id));
+  }
+
+  /** Delete only selected payloads whose stored scope still matches in the same transaction. */
+  async deleteManyByScope(
+    ids: readonly string[],
+    projectId: number | undefined,
+    userId: number,
+  ): Promise<number> {
+    let deleted = 0;
+    const uniqueIds = [...new Set(ids)];
+    for (let offset = 0; offset < uniqueIds.length; offset += SCOPED_CACHE_BATCH_SIZE) {
+      deleted += await this.deleteScopedBatch(
+        uniqueIds.slice(offset, offset + SCOPED_CACHE_BATCH_SIZE),
+        projectId,
+        userId,
+      );
+    }
+    return deleted;
+  }
+
+  private async deleteScopedBatch(
+    ids: readonly string[],
+    projectId: number | undefined,
+    userId: number,
+  ): Promise<number> {
+    await this.init();
+    if (ids.length === 0) return 0;
+
+    return new Promise((resolve, reject) => {
+      if (!this.db) {
+        reject(new Error('Database not initialized'));
+        return;
+      }
+
+      const transaction = this.db.transaction([this.storeName], 'readwrite');
+      const store = transaction.objectStore(this.storeName);
+      let deleted = 0;
+      for (const id of ids) {
+        const request = store.get(id);
+        request.onsuccess = () => {
+          const entry = request.result as DNAStorageEntry | undefined;
+          if (entry?.user_id === userId && entry.project_id === projectId) {
+            store.delete(id);
+            deleted += 1;
+          }
+        };
+      }
+      transaction.oncomplete = () => resolve(deleted);
+      transaction.onerror = () => reject(new Error(`Failed to delete scoped entries: ${transaction.error}`));
+      transaction.onabort = () => reject(new Error(`Failed to delete scoped entries: ${transaction.error}`));
+    });
+  }
+
+  private async findIdsByIndex(
+    indexName: 'project_id' | 'user_id',
+    value: number,
+  ): Promise<string[]> {
+    await this.init();
+
+    return new Promise((resolve, reject) => {
+      if (!this.db) {
+        reject(new Error('Database not initialized'));
+        return;
+      }
+
+      const transaction = this.db.transaction([this.storeName], 'readonly');
+      const index = transaction.objectStore(this.storeName).index(indexName);
+      const ids: string[] = [];
+      const request = index.openKeyCursor(IDBKeyRange.only(value));
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (cursor) {
+          ids.push(String(cursor.primaryKey));
+          cursor.continue();
+        }
+      };
+      transaction.oncomplete = () => resolve(ids);
+      transaction.onerror = () => reject(new Error(`Failed to find scoped IDs: ${transaction.error}`));
+      transaction.onabort = () => reject(new Error(`Failed to find scoped IDs: ${transaction.error}`));
     });
   }
 
