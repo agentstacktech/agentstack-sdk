@@ -315,34 +315,25 @@ export class AgentDNA {
   }
 
   /**
-   * Query entities with advanced filters
-   * 
-   * Philosophy v0.1.40: Circuit Breaker protection automatic!
-   * Philosophy v0.1.16: Simple but powerful!
-   * 
-   * @example
-   * const users = await sdk.dna.query('data_projects_user', {
-   *   match: { project_id: 1 },
-   *   data: { role: 'admin' },
-   *   limit: 10
-   * });
+   * List entities with table-level filters (delegates to {@link AgentDNA.list}).
+   *
+   * `filter.match` maps to list query params (`project_id`, etc.). Nested `filter.data`
+   * JSON predicates are **not** applied server-side yet — use leaf reads or MCP/REST
+   * path APIs for structured queries.
    */
   async query<T = any>(
     table: string,
     filter: DNAFilter
   ): Promise<DNAListResponse<T>> {
-    // Build query params from filter
     const params: DNAQueryParams = {};
-    
+
     if (filter.match) {
       Object.assign(params, filter.match);
     }
-    
+
     if (filter.limit) params.limit = filter.limit;
     if (filter.offset) params.offset = filter.offset;
-    
-    // For now, use list with params
-    // TODO: Backend support for advanced JSON filtering
+
     return this.list(table, params);
   }
 
