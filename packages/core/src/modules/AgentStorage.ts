@@ -5,6 +5,10 @@
  */
 
 import { HTTPClient } from '../client/http-client';
+import {
+  getFileTransferGuide,
+  type FileTransferGuidePayload,
+} from '../storage/fileTransferGuide';
 import { executeOrNotFoundFallback } from '../utils/httpDeleteIdempotent';
 
 export type StorageScope = 'user' | 'project';
@@ -650,5 +654,16 @@ export class AgentStorage {
       {}
     );
     return (res.data ?? {}) as Record<string, unknown>;
+  }
+
+  /**
+   * MCP `storage.file_transfer_guide` — ingress options (host files[], HTTPS import, handles).
+   * Requires Bearer on the HTTP client (operator / app session).
+   */
+  getFileTransferGuide(opts?: { projectId?: number }): Promise<FileTransferGuidePayload> {
+    return getFileTransferGuide({
+      http: this.client,
+      projectId: opts?.projectId,
+    });
   }
 }
