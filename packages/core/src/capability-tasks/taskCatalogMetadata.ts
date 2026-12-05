@@ -120,6 +120,7 @@ export const TASK_CATALOG_METADATA: readonly TaskCatalogEntry[] = [
   { taskId: 'logic.install_template', domain: 'logic.rule', comfortBudget: 2, executionMode: 'inline', shells: ['dev', 'user'] },
   { taskId: 'project.create', domain: 'project.lifecycle', comfortBudget: 2, executionMode: 'inline', shells: ['dev'] },
   { taskId: 'project.import', domain: 'project.lifecycle', comfortBudget: 2, executionMode: 'inline', shells: ['dev'] },
+  { taskId: 'project.members.list', domain: 'project.members', comfortBudget: 2, executionMode: 'inline', shells: ['dev', 'user'] },
   { taskId: 'project.members.invite', domain: 'project.members', comfortBudget: 3, executionMode: 'immersive', shells: ['dev'] },
   { taskId: 'project.rbac.grant', domain: 'project.rbac', comfortBudget: 3, executionMode: 'immersive', shells: ['dev'] },
   { taskId: 'auth.fix_api_key', domain: 'auth.credentials', comfortBudget: 2, executionMode: 'inline', shells: ['dev'] },

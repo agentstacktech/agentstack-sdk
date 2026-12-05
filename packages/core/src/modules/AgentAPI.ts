@@ -360,6 +360,11 @@ export class AgentAPI {
     return response.data;
   }
 
+  async unarchiveProject(projectId: number): Promise<Record<string, unknown>> {
+    const response = await this.client.post(`/projects/${projectId}/unarchive`, {});
+    return response.data;
+  }
+
   async createExportPack(projectId: number): Promise<Record<string, unknown>> {
     const response = await this.client.post(`/projects/${projectId}/export-pack`, {});
     return response.data;
