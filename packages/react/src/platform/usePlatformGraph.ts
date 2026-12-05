@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 
 import type { AgentStackSDK } from '@agentstack/sdk';
 
-export function platformGraphQueryKey(projectId: number) {
-  return ['agents', 'plan-get', 'summary', projectId] as const;
-}
+import { platformGraphQueryKey } from '../hooks/useGraph';
 
-/** Thin hook over sdk.agentsFleet.planGet (arch-react-sdk-hooks). */
+export { platformGraphQueryKey };
+
+/** @deprecated Prefer {@link useGraph} with SDKProvider. */
 export function usePlatformGraph(sdk: AgentStackSDK, projectId: number, enabled = true) {
   return useQuery({
     queryKey: platformGraphQueryKey(projectId),

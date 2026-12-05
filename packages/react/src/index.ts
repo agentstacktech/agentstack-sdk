@@ -133,6 +133,12 @@ export type {
 } from './hooks/useCheckout';
 export { useProductDetail } from './hooks/useProductDetail';
 export { useStorefront } from './hooks/useStorefront';
+export { useCatalog } from './hooks/useCatalog';
+export { useCrm } from './hooks/useCrm';
+export { useGraph, platformGraphQueryKey } from './hooks/useGraph';
+export { useSubmitForm } from './hooks/useSubmitForm';
+export { crmKeys, type CrmContactsKeyParams } from './crm/crmQueryKeys';
+export { usePlatformGraph } from './platform/usePlatformGraph';
 export { useOrders } from './hooks/useOrders';
 export { useWalletBalance } from './hooks/useWalletBalance';
 export { useTopUp } from './hooks/useTopUp';
