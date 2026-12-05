@@ -279,7 +279,7 @@ export class FileStorage {
    */
   static getAvatarOptions(): FileStorageOptions {
     return {
-      maxSize: 2 * 1024 * 1024, // 2MB для аватаров
+      maxSize: 8 * 1024 * 1024, // 8MB — aligns with hosting MCP inline cap
       allowedTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
       imageQuality: 0.85 // Немного ниже качество для уменьшения размера
     };
