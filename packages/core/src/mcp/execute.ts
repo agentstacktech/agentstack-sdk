@@ -389,6 +389,40 @@ function isServerBusy(payload: unknown, status?: number): boolean {
   return text.includes('server_busy');
 }
 
+/** HTTP admission / load-shed — safe to retry (work not committed). Mirrors plugin mcpTransportPolicy. */
+function isTransportShedStatus(status: number): boolean {
+  return status === 503 || status === 429;
+}
+
+/** Parse ``Retry-After`` (seconds or HTTP-date) from a fetch Response. */
+export function parseRetryAfterMs(res: Response): number | null {
+  const raw = res.headers.get('Retry-After') ?? res.headers.get('retry-after');
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const sec = Number(trimmed);
+  if (Number.isFinite(sec) && sec >= 0) return Math.min(sec * 1000, 60_000);
+  const when = Date.parse(trimmed);
+  if (Number.isFinite(when)) return Math.min(Math.max(0, when - Date.now()), 60_000);
+  return null;
+}
+
+/** Delay before next MCP HTTP attempt; honors Retry-After then exponential fallback. */
+export function mcpExecuteRetryDelayMs(
+  res: Response,
+  attempt: number,
+  fallbackMs: number,
+): number {
+  const fromHeader = parseRetryAfterMs(res);
+  if (fromHeader != null) return fromHeader;
+  return Math.min(Math.max(fallbackMs, 1000 * 2 ** attempt), 30_000);
+}
+
+function canRetryServerBusy(status: number, mcpTool: 'agentstack.execute' | 'agentstack.read'): boolean {
+  if (mcpTool === 'agentstack.read') return true;
+  return isTransportShedStatus(status);
+}
+
 async function sleep(ms: number, signal?: AbortSignal): Promise<boolean> {
   if (signal?.aborted) return false;
   return new Promise((resolve) => {
@@ -596,7 +630,7 @@ export async function mcpExecute(
         };
       }
       if (isServerBusy(lastRaw, res.status)) {
-        if (!ambiguousRetrySafe) {
+        if (!canRetryServerBusy(res.status, mcpTool)) {
           const raw = {
             ...(lastRaw && typeof lastRaw === 'object'
               ? (lastRaw as Record<string, unknown>)
@@ -625,7 +659,8 @@ export async function mcpExecute(
             error_code: 'mcp_server_busy',
           };
         }
-        if (!(await sleep(delayMs, opts.signal))) {
+        const waitMs = mcpExecuteRetryDelayMs(res, attempt, delayMs);
+        if (!(await sleep(waitMs, opts.signal))) {
           return abortedExecuteResult(
             outcomeUnknown,
             lastRaw,

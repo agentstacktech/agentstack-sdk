@@ -7,9 +7,112 @@ import {
   extractResults,
   mergeExecuteEnvelopeIntoPacket,
   mcpExecute,
+  mcpExecuteRetryDelayMs,
   normalizeWorkflowStatus,
+  parseRetryAfterMs,
   readInverseEnvelope,
 } from '../execute';
+
+describe('parseRetryAfterMs', () => {
+  it('parses Retry-After seconds', () => {
+    const res = new Response(null, { headers: { 'Retry-After': '3' } });
+    expect(parseRetryAfterMs(res)).toBe(3000);
+  });
+
+  it('uses exponential fallback when header absent', () => {
+    const res = new Response(null, { status: 503 });
+    expect(mcpExecuteRetryDelayMs(res, 1, 1000)).toBe(2000);
+  });
+});
+
+describe('mcpExecute server_busy retry', () => {
+  it('retries HTTP 503 server_busy with Retry-After then succeeds (read)', async () => {
+    let calls = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response(JSON.stringify({ error: { code: 'server_busy' } }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json', 'Retry-After': '0' },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          result: { results: [{ id: 'step_0', ok: true, result: { actions: [] } }] },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const out = await mcpExecute([{ action: 'discovery.list', params: {} }], {
+        mcpUrl: 'https://agentstack.tech/mcp',
+        token: 'tok',
+        projectId: 1,
+        mcpTool: 'agentstack.read',
+        maxAttempts: 3,
+      });
+      expect(calls).toBe(2);
+      expect(out.ok).toBe(true);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('retries HTTP 503 admission shed on agentstack.execute', async () => {
+    let calls = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response(
+          JSON.stringify({ error: 'server_busy', code: 'server_busy' }),
+          { status: 503, headers: { 'Retry-After': '0' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({ result: { results: [{ id: 'step_0', ok: true }] } }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    try {
+      const out = await mcpExecute([{ action: 'discovery.list', params: {} }], {
+        mcpUrl: 'https://agentstack.tech/mcp',
+        token: 'tok',
+        projectId: 1,
+        maxAttempts: 3,
+      });
+      expect(calls).toBe(2);
+      expect(out.ok).toBe(true);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('returns mcp_server_busy when retries exhausted', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ code: 'server_busy' }), {
+        status: 503,
+        headers: { 'Retry-After': '0' },
+      })) as typeof fetch;
+
+    try {
+      const out = await mcpExecute([{ action: 'discovery.list', params: {} }], {
+        mcpUrl: 'https://agentstack.tech/mcp',
+        token: 'tok',
+        mcpTool: 'agentstack.read',
+        maxAttempts: 2,
+      });
+      expect(out.ok).toBe(false);
+      expect(out.error_code).toBe('mcp_server_busy');
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
 
 describe('mcp urls', () => {
   it('strips /api to /mcp', () => {

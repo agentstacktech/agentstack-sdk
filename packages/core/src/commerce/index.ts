@@ -71,6 +71,9 @@ export {
   isPaymentIdInUse,
   isIapGrantPending,
   IAP_GRANT_PENDING_COPY,
+  fetchIapCheckoutResume,
+  listIapCheckoutResume,
+  listIapEntitlements,
 } from './iap/index';
 
 

@@ -420,6 +420,9 @@ export async function fetchIapCheckoutResume(
   return data;
 }
 
+/** Alias for {@link fetchIapCheckoutResume} (list-style naming in commerce/iap). */
+export const listIapCheckoutResume = fetchIapCheckoutResume;
+
 export async function listIapEntitlements(
   projectId: number,
   fetchFn: typeof fetch = fetch,

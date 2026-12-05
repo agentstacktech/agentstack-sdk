@@ -11,7 +11,7 @@ English-first index. Production API: **`https://agentstack.tech/api`**.
 |------|----------------|
 | **Tutorial** | [quick-start.md](./quick-start.md) · [examples/ai/README.md](../examples/ai/README.md) |
 | **How-to** | [SDK_INTEGRATION_FLOWS.md](./SDK_INTEGRATION_FLOWS.md) · [SUBMODULE_CONSUMER.md](./SUBMODULE_CONSUMER.md) · [PROJECT_CONTEXT.md](./PROJECT_CONTEXT.md) · [AI_APPLICATION_FACTORY.md](./AI_APPLICATION_FACTORY.md) |
-| **Reference** | [INTEGRATOR_SCOPE.md](./INTEGRATOR_SCOPE.md) · [AI_ERROR_ACTION_MATRIX.md](./AI_ERROR_ACTION_MATRIX.md) · [GLOSSARY.md](./GLOSSARY.md) · [SDK_MODULE_CATALOG.md](./SDK_MODULE_CATALOG.md) |
+| **Reference** | [INTEGRATOR_SCOPE.md](./INTEGRATOR_SCOPE.md) · [SDK_AUTH_PLANES.md](./SDK_AUTH_PLANES.md) · [AI_ERROR_ACTION_MATRIX.md](./AI_ERROR_ACTION_MATRIX.md) · [GLOSSARY.md](./GLOSSARY.md) · [SDK_MODULE_CATALOG.md](./SDK_MODULE_CATALOG.md) |
 | **Explanation** | [ARCHITECTURE.md](./ARCHITECTURE.md) · [MODULAR_ARCHITECTURE.md](./MODULAR_ARCHITECTURE.md) · [PROTEIN_SYSTEM_GUIDE.md](./PROTEIN_SYSTEM_GUIDE.md) |
 
 Russian mirrors: same filenames with `_ru.md` — see [DOC_HUB_ru.md](./DOC_HUB_ru.md).
