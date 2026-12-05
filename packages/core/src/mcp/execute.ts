@@ -5,6 +5,7 @@
  */
 
 import { canonicalMcpAction } from './mcpActionAliases.generated';
+import { resolveAppStudioMcpAction } from './appStudioMcpActions.generated';
 import { stepNeedsSemanticAnchor } from './batchParamAnchorEval';
 import { parseMcpExecuteUiOutcome } from './parseMcpExecuteUiOutcome';
 import { MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS } from './budgets';
@@ -129,7 +130,11 @@ function ensureDirectExecutionIntentForBatch(
 }
 
 function canonicalActionForBatchAnchor(action: string): string {
-  return canonicalMcpAction(action);
+  const key = String(action ?? '').trim();
+  if (!key) return key;
+  const studio = resolveAppStudioMcpAction(key);
+  if (studio) return studio;
+  return canonicalMcpAction(key);
 }
 
 /** DRY batch anchor for single-step param-sensitive mutates (mirrors server audit_batch_policy). */

@@ -82,6 +82,8 @@ export const MCP_ACTION_ALIASES: Record<string, string> = {
   "bots.outbound": "bots.bus.send",
   "buffs.list": "buffs.list_active_buffs",
   "buffs.revoke": "buffs.cancel_buff",
+  "build.enqueue": "ai_builder.build.enqueue",
+  "build.status": "ai_builder.build.status",
   "capabilities.effective": "permissions.effective",
   "catalog.search": "discovery.search",
   "channel.deliver": "channels.deliver",

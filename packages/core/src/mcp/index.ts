@@ -43,6 +43,15 @@ export {
   type InverseEnvelope,
 } from './execute';
 export {
+  APP_STUDIO_MCP_ALIASES,
+  APP_STUDIO_MCP_CANONICAL_ACTIONS,
+  isAppStudioMcpAction,
+  resolveAppStudioMcpAction,
+  type AppStudioMcpAction,
+  type AppStudioMcpAlias,
+  type AppStudioMcpCanonicalAction,
+} from './appStudioMcpActions.generated';
+export {
   parseMcpExecuteUiOutcome,
   parseMcpExecuteUiOutcome as parseMcpExecuteResponse,
   extractFirstMcpStepPayload,
