@@ -85,6 +85,10 @@ const metadataComponentSchema = z
     created_by_preset: z.string().optional(),
     lifecycle: z.enum(['draft', 'published', 'archived']).optional(),
     locked_quantity: z.number().optional(),
+    fulfillment_mode: z.string().optional(),
+    consumable: z.boolean().optional(),
+    genetic_tags: z.array(z.string()).max(8).optional(),
+    subscription_period_days: z.number().optional(),
   })
   .passthrough();
 

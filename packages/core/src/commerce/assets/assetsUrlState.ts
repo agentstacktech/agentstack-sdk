@@ -32,6 +32,9 @@ export type AssetsUrlState = {
   crossProject: boolean;
   tradeable: boolean | null;
   rarity: string | null;
+  geneTag: string | null;
+  fulfillmentMode: string | null;
+  inspectorTab: string | null;
   commerceTab: CommerceHubTab;
   commerceAssetId: string | null;
   studioTab: StudioTab;
@@ -96,6 +99,9 @@ export function parseAssetsSearchParams(sp: URLSearchParams): AssetsUrlState {
     crossProject: sp.get('crossProject') === '1',
     tradeable: tradeableRaw === '1' ? true : tradeableRaw === '0' ? false : null,
     rarity: sp.get('rarity'),
+    geneTag: sp.get('gene_tag'),
+    fulfillmentMode: sp.get('fulfillment_mode'),
+    inspectorTab: sp.get('inspectorTab'),
     commerceTab: parseCommerceTab(sp.get('tab')),
     commerceAssetId: sp.get('assetId'),
     studioTab: parseStudioTab(sp.get('studioTab')),
@@ -177,6 +183,15 @@ export function writeAssetsSearchParams(
   }
   if (patch.rarity !== undefined) {
     setOrDelete(sp, 'rarity', patch.rarity);
+  }
+  if (patch.geneTag !== undefined) {
+    setOrDelete(sp, 'gene_tag', patch.geneTag);
+  }
+  if (patch.fulfillmentMode !== undefined) {
+    setOrDelete(sp, 'fulfillment_mode', patch.fulfillmentMode);
+  }
+  if (patch.inspectorTab !== undefined) {
+    setOrDelete(sp, 'inspectorTab', patch.inspectorTab);
   }
   if (patch.commerceTab !== undefined) {
     if (patch.mode === 'commerce' || sp.get('mode') === 'commerce') {

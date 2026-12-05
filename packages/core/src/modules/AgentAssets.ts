@@ -37,6 +37,11 @@ export interface ListAssetsParams {
   status?: string;
   q?: string;
   cross_project?: boolean;
+  gene_tag?: string;
+  fulfillment_mode?: string;
+  preset?: string;
+  consumable?: boolean;
+  include_test?: boolean;
   include_catalog_scope?: boolean;
   projection?: 'summary' | 'full';
   limit?: number;

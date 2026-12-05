@@ -12,6 +12,7 @@ export function applyPresetInputsFromSchema(
   base: AssetDraft['components'],
 ): AssetDraft['components'] {
   const patch: Record<string, unknown> = {};
+  const metaAccum: Record<string, unknown> = {};
   const custom: Record<string, unknown> = {
     ...((base.metadata?.custom_fields as Record<string, unknown>) ?? {}),
   };
@@ -44,19 +45,46 @@ export function applyPresetInputsFromSchema(
       continue;
     }
     if (key === 'buff_template_id') {
-      patch.metadata = { buff_template_id: String(raw) };
+      metaAccum.buff_template_id = String(raw);
       continue;
     }
     if (key === 'quote_asset_name') {
-      patch.metadata = { exchange_pair: { quote_asset_name: String(raw) } };
+      metaAccum.exchange_pair = { quote_asset_name: String(raw) };
       continue;
     }
     if (key === 'bundle_asset_ids') {
-      const ids = String(raw)
+      metaAccum.bundle_asset_ids = String(raw)
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      patch.metadata = { bundle_asset_ids: ids };
+      continue;
+    }
+    if (key === 'fulfillment_mode') {
+      metaAccum.fulfillment_mode = String(raw);
+      continue;
+    }
+    if (key === 'genetic_tags') {
+      const parts = Array.isArray(raw) ? raw.map((item) => String(item)) : String(raw).split(',');
+      metaAccum.genetic_tags = parts
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .slice(0, 8);
+      continue;
+    }
+    if (key === 'storage_id') {
+      const payload = {
+        ...((metaAccum.payload as Record<string, unknown> | undefined) ?? {}),
+        storage_id: String(raw),
+      };
+      metaAccum.payload = payload;
+      continue;
+    }
+    if (key === 'subscription_period_days') {
+      metaAccum.subscription_period_days = Number(raw) || 30;
+      continue;
+    }
+    if (key === 'consumable') {
+      metaAccum.consumable = raw === true || raw === 'true' || raw === '1' || raw === 1;
       continue;
     }
     custom[key] = raw;
@@ -70,9 +98,7 @@ export function applyPresetInputsFromSchema(
   if (Object.keys(gamePatch).length) {
     merged.game = deepMerge((base.game ?? {}) as Record<string, unknown>, gamePatch);
   }
-  const metaPatch: Record<string, unknown> = {
-    ...((patch.metadata as Record<string, unknown> | undefined) ?? {}),
-  };
+  const metaPatch: Record<string, unknown> = { ...metaAccum };
   if (Object.keys(custom).length) metaPatch.custom_fields = custom;
   if (Object.keys(metaPatch).length) {
     merged.metadata = deepMerge((base.metadata ?? {}) as Record<string, unknown>, metaPatch);

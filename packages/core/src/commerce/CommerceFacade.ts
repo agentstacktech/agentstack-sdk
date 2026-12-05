@@ -44,6 +44,8 @@ import {
   getParticipantWalletSummary,
   grantParticipantHolding,
   listParticipantHoldings,
+  revokeParticipantHolding,
+  useParticipantHolding,
 } from './participant';
 
 export type ListOffersParams = ListStorefrontParams;
@@ -135,6 +137,14 @@ export class CommerceFacade {
       projectId: number,
       body: Parameters<typeof grantParticipantHolding>[2],
     ) => ReturnType<typeof grantParticipantHolding>;
+    revokeHolding: (
+      projectId: number,
+      body: Parameters<typeof revokeParticipantHolding>[2],
+    ) => ReturnType<typeof revokeParticipantHolding>;
+    useHolding: (
+      projectId: number,
+      body: Parameters<typeof useParticipantHolding>[2],
+    ) => ReturnType<typeof useParticipantHolding>;
   };
 
   readonly storefront: {
@@ -202,6 +212,8 @@ export class CommerceFacade {
       listHoldings: (projectId, opts) => listParticipantHoldings(http, projectId, opts),
       getWalletSummary: (projectId) => getParticipantWalletSummary(http, projectId),
       grantHolding: (projectId, body) => grantParticipantHolding(http, projectId, body),
+      revokeHolding: (projectId, body) => revokeParticipantHolding(http, projectId, body),
+      useHolding: (projectId, body) => useParticipantHolding(http, projectId, body),
     };
     this.storefront = {
       seed: new StorefrontSeedClient(http),

@@ -1,8 +1,11 @@
 export type HoldingRow = {
   asset_id: string;
+  name?: string;
   quantity: number;
   available: number;
   locked_quantity: number;
+  consumable?: boolean;
+  fulfillment_mode?: string;
   source?: string;
   updated_at?: string;
 };

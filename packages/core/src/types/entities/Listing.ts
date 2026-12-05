@@ -58,7 +58,7 @@ export interface ListingAsset {
   /**
    * Fulfillment source for catalog-driven listings.
    */
-  fulfillment_mode?: 'catalog_definition' | 'inventory_backed';
+  fulfillment_mode?: string;
 }
 
 /**

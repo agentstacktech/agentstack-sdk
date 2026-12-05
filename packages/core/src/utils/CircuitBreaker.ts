@@ -28,6 +28,9 @@ export interface CircuitBreakerConfig {
   
   /** Whether circuit breaker is enabled (default: true) */
   enabled?: boolean;
+
+  /** Fires only when the state actually changes. */
+  onState?: (state: CircuitState) => void;
 }
 
 export interface CircuitStats {
@@ -48,9 +51,11 @@ export class CircuitBreaker {
   private errorCache: Error | null = null;
   private currentResetTimeout: number;
   
-  private config: Required<CircuitBreakerConfig>;
+  private config: Required<Omit<CircuitBreakerConfig, 'onState'>>;
+  private onState?: (state: CircuitState) => void;
   
   constructor(config: CircuitBreakerConfig = {}) {
+    this.onState = config.onState;
     this.config = {
       maxFailures: config.maxFailures ?? 3,
       resetTimeout: config.resetTimeout ?? 30000,
@@ -85,7 +90,7 @@ export class CircuitBreaker {
       
       // Check if time to test recovery
       if (timeSinceFailure >= this.currentResetTimeout) {
-        this.state = 'half_open';
+        this.setState('half_open');
         console.info(`🛡️ Circuit Breaker [${this.config.name}]: Testing recovery...`);
       } else {
         // Still open! Fail immediately (preserve resources!)
@@ -122,7 +127,7 @@ export class CircuitBreaker {
       console.info(`🛡️ Circuit Breaker [${this.config.name}]: Recovery successful! Circuit CLOSED!`);
     }
     
-    this.state = 'closed';
+    this.setState('closed');
     this.failures = 0;
     this.errorCache = null;
     this.currentResetTimeout = this.config.resetTimeout; // Reset timeout
@@ -144,7 +149,7 @@ export class CircuitBreaker {
     
     // Check if should open circuit
     if (this.failures >= this.config.maxFailures && this.state === 'closed') {
-      this.state = 'open';
+      this.setState('open');
       console.warn(
         `🛡️ Circuit Breaker [${this.config.name}]: OPEN! (${this.failures} consecutive failures)` +
         `\n   Next recovery test in ${this.currentResetTimeout / 1000}s`
@@ -153,7 +158,7 @@ export class CircuitBreaker {
     
     // If in half_open and failed, back to open with exponential backoff!
     if (this.state === 'half_open') {
-      this.state = 'open';
+      this.setState('open');
       // Exponential backoff (Philosophy v0.1.39!)
       this.currentResetTimeout = Math.min(
         this.currentResetTimeout * 2,
@@ -239,10 +244,16 @@ export class CircuitBreaker {
         console.info(msg);
       }
     }
-    this.state = 'closed';
+    this.setState('closed');
     this.failures = 0;
     this.errorCache = null;
     this.currentResetTimeout = this.config.resetTimeout;
+  }
+
+  private setState(next: CircuitState): void {
+    if (this.state === next) return;
+    this.state = next;
+    this.onState?.(next);
   }
   
   /**
@@ -290,9 +301,24 @@ export class CircuitBreaker {
 export class CircuitBreakerManager {
   private breakers = new Map<string, CircuitBreaker>();
   private config: CircuitBreakerConfig;
+  private listeners = new Set<(open: boolean) => void>();
   
   constructor(config: CircuitBreakerConfig = {}) {
     this.config = config;
+  }
+
+  /** UI subscribes here. The callback receives the current value immediately. */
+  subscribe(listener: (open: boolean) => void): () => void {
+    this.listeners.add(listener);
+    listener(this.hasOpenCircuits());
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private publish(): void {
+    const open = this.hasOpenCircuits();
+    for (const listener of this.listeners) listener(open);
   }
   
   /**
@@ -302,7 +328,8 @@ export class CircuitBreakerManager {
     if (!this.breakers.has(key)) {
       this.breakers.set(key, new CircuitBreaker({
         ...this.config,
-        name: key
+        name: key,
+        onState: () => this.publish(),
       }));
     }
     return this.breakers.get(key)!;

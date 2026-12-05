@@ -1,11 +1,12 @@
 import type { BaseAsset } from '../../types';
 import type { CreateListingRequest } from '../../types';
+import { resolveFulfillmentMode } from '../assets/compose/fulfillmentMode';
 
 export type BuildListingDraftOptions = {
   type?: 'sell' | 'buy' | 'auction' | 'exchange';
   priceUsdt?: string;
   quantity?: number;
-  fulfillmentMode?: 'catalog_definition' | 'inventory_backed';
+  fulfillmentMode?: string;
 };
 
 function normalizeListingAssetType(
@@ -34,7 +35,7 @@ export function buildListingDraftFromAsset(
       id: asset.id,
       quantity: opts?.quantity ?? 1,
       price_usdt: price,
-      fulfillment_mode: opts?.fulfillmentMode ?? 'catalog_definition',
+      fulfillment_mode: opts?.fulfillmentMode ?? resolveFulfillmentMode(asset),
     },
     whitelist: {
       enabled: false,

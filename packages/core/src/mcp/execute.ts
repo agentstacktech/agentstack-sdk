@@ -19,13 +19,14 @@ export interface McpStep {
 
 export interface McpExecuteOptions {
   token: string;
-  /** Omitted for ecosystem-scoped discovery reads (context.project_id unset). */
+  /**
+   * Tenant / workspace for this batch only — sets `context.project_id` and
+   * `X-Project-ID`. Omitted for ecosystem-scoped discovery reads. Does not call
+   * switch-project; remint the bearer for that workspace before execute when JWT
+   * project_id ≠ target (SPA: `ensureProjectSession` / `resolveMcpExecuteBearer`).
+   */
   projectId?: number;
   mcpUrl: string;
-  /**
-   * When JWT project_id ≠ tenant workspace, call AgentAuth.switchProject (REST
-   * POST /api/auth/switch-project) and pass the returned access_token here before mutate batches.
-   */
   /** Passed to agentstack.execute options when set. */
   idempotencyKey?: string;
   /** Expand recipe steps server-side (`options.recipe_id`). */

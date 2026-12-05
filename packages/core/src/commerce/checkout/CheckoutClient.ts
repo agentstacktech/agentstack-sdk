@@ -12,6 +12,8 @@ export type CreateCheckoutSessionRequest = {
   crm_deal_id?: string;
   crm_project_id?: number;
   metadata?: Record<string, unknown>;
+  /** When set on wallet_internal, the server settles in the same create call. */
+  payment_source?: Record<string, unknown>;
 };
 
 function mapCheckoutHttpError(err: unknown): never {

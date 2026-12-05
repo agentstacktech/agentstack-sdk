@@ -38,6 +38,12 @@
             "title": "Display unit",
             "default": "coins",
             "enum": ["coins", "gems", "credits", "gold", "tokens"]
+          },
+          "grant_amount_per_purchase": {
+            "type": "number",
+            "title": "Amount granted per purchase",
+            "default": 100,
+            "minimum": 1
           }
         }
       },
@@ -389,6 +395,56 @@
         }
       },
       "postCreateActions": [{ "action": "orchestrator.importPack", "optional": false }]
+    },
+    {
+      "id": "artifact_pack_v1",
+      "name": "Artifact pack",
+      "description": "Pack a reference, genes, and a fulfillment mode into one catalog definition",
+      "category": "sell",
+      "assetType": "digital_item",
+      "defaultPriceUsdt": "0.00",
+      "steps": ["intent", "basics", "publish", "review"],
+      "seedComponents": {
+        "properties": { "tradeable": false, "category": "artifact" },
+        "metadata": {
+          "schema_version": "1",
+          "custom_fields": {},
+          "fulfillment_mode": "digital_file"
+        }
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fulfillment_mode": {
+            "type": "string",
+            "title": "Fulfillment mode",
+            "default": "digital_file",
+            "enum": ["digital_file", "inventory_backed", "subscription", "download", "bundle", "currency"]
+          },
+          "genetic_tags": {
+            "type": "string",
+            "title": "Gene tags (comma-separated)"
+          },
+          "storage_id": {
+            "type": "string",
+            "title": "Storage id"
+          },
+          "bundle_asset_ids": {
+            "type": "string",
+            "title": "Bundle asset ids"
+          },
+          "buff_template_id": {
+            "type": "string",
+            "title": "Buff template id"
+          },
+          "subscription_period_days": {
+            "type": "integer",
+            "title": "Subscription days",
+            "default": 30
+          }
+        }
+      },
+      "postCreateActions": []
     }
   ]
 }

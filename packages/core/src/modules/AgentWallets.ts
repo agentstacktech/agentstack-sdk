@@ -451,6 +451,12 @@ export class AgentWallets {
     currency: string;
     transaction: WalletTransaction;
   }> {
+    const fiat = new Set(['USD', 'USDT', 'BRL', 'EUR', 'RUB']);
+    if (fiat.has(String(currency || '').toUpperCase())) {
+      throw new Error(
+        'use_payments_create: Fiat top-up uses payments.create intent=top_up, not wallets.deposit',
+      );
+    }
     const response = await this.client.post(`/wallets/${walletId}/deposit`, {
       currency,
       amount,

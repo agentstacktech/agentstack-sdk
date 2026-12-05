@@ -504,16 +504,6 @@ export class AgentIntegrations {
     );
   }
 
-  registerModule(
-    moduleId: string,
-    body: { parent_connection_id: string; label: string },
-  ) {
-    return this.client.post<Record<string, unknown>>(
-      `/integrations/modules/${encodeURIComponent(moduleId)}/register`,
-      body,
-    );
-  }
-
   importN8nPreview(payload: Record<string, unknown>, dryRun = true) {
     return this.client.post<{ dry_run: boolean; preview: unknown }>(
       '/integrations/import/n8n',

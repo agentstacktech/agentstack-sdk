@@ -2,6 +2,7 @@ import type { AssetDraft, AssetPresetAnswers } from '../schemas';
 import { assetDraftSchema } from '../schemas';
 import { mapAnswersToComponents } from './mapAnswersToComponents';
 import { applyPresetRules } from './presetRules';
+import { stampFulfillmentMetadata } from './fulfillmentMode';
 import { bundledPresetSource, type PresetSource } from './presetSource';
 
 export function composeAssetFromPreset(
@@ -27,7 +28,7 @@ export function composeAssetFromPreset(
     }),
   };
 
-  const withRules = applyPresetRules(presetId, draft as AssetDraft);
+  const withRules = stampFulfillmentMetadata(applyPresetRules(presetId, draft as AssetDraft));
   assetDraftSchema.parse(withRules);
   return withRules;
 }
