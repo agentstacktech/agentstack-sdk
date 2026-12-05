@@ -81,7 +81,7 @@ export class FileStorageIntegration {
 
   constructor(options: FileStorageIntegrationOptions = {}) {
     this.options = {
-      inlineFileSizeLimit: options.inlineFileSizeLimit || 1024 * 1024, // 1MB
+      inlineFileSizeLimit: options.inlineFileSizeLimit || 8 * 1024 * 1024, // align hosting MCP inline cap
       fileStorageOptions: options.fileStorageOptions || {},
       autoCleanup: options.autoCleanup ?? true
     };

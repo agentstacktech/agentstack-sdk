@@ -263,7 +263,7 @@ export interface McpSessionSetupLadderPhase {
 
 /** Mandatory session order (auth → project → context → work). Parity with ``session_setup_ladder_steps``. */
 export function sessionSetupLadderPhases(): McpSessionSetupLadderPhase[] {
-                                                                                                                                                                                                                                                                                                                                                                                                        return [
+                                                                                                                                                                                                                                                                                                                                                                                                                      return [
     { phase: 1, id: 'authenticate', title: 'Authenticate' },
     { phase: 2, id: 'project', title: 'Select or create project', recipeId: 'mcp_session_setup' },
     { phase: 3, id: 'bind_context', title: 'Bind context.project_id' },
@@ -294,7 +294,7 @@ export interface McpClosedLoopLadderStep {
 
 /** Parity with onboarding bundle ``closed_loop_ladder``. */
 export function closedLoopLadderSteps(): McpClosedLoopLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                return [
     {
       step: 0,
       stepId: 'session',
@@ -415,8 +415,9 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   text_revision_conflict: "patch_text — re-read the field from plan_get; refresh expected_text_sha256",
   ambiguous_anchor: "patch_text search_replace — longer find, set count, or graph_file_get text window",
   expired_claim: "agents.plan_reclaim_stale — lease expired; do not treat as dependency_blocked",
-  wip_full: "Agent WIP cap reached — agents.plan_get then complete/release in_progress claims; retry plan_claim",
+  wip_full: "Project WIP cap (config work_graph.max_in_progress, default 20) — complete/release in_progress claims; work_candidates may still list blocked-ready work; retry plan_claim when room returns",
   plan_graph_load_failed: "DNA/graph slice failed to load — plan_get (compact) then retry. If patch used a long title (>256), use patch_text or shorten title; see validation_error + field=title instead of this code when preflight maps PGVE.",
+  plan_graph_unavailable: "The scoped graph stayed unavailable after one cache-bypass reload - inspect agents.plan_get (compact); if it also fails, stop claiming work and report a graph/storage incident.",
   pin_inventory_full: "Goal pin inventory at active_max — unpin a slot (plan affinity) then retry agents.plan_claim",
   pin_slot_not_found: "No matching goal pin slot for skill_id and agent_id — agents.plan_get pin_slots then retry",
   claim_heartbeat_failed: "No active in_progress lease for node_id — plan_claim the node before heartbeat_only pin ops",
@@ -812,7 +813,7 @@ export function httpBootstrapLadderSteps(apiBase = ''): McpHttpBootstrapLadderSt
 
 /** Parity with onboarding bundle ``discovery_ladder`` (relative paths). */
 export function discoveryLadderSteps(): McpDiscoveryLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                        return [
+                                                                                                                                                                                                                                                                                                                                                                                                                      return [
     {
       step: 0,
       label: 'Session probe',

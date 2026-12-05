@@ -798,6 +798,22 @@ export function planSummaryExecutionReadyLeaves(
 }
 
 /** operator_closure human gate — mirrors ``build_operator_closure_gate`` wire. */
+/** Slim ranked row from agents.work_next work_candidates (no execution blob). */
+export type WorkNextCandidateRow = {
+  node_id: string;
+  title?: string;
+  priority_class?: string;
+  why?: string;
+  score?: number;
+  claim_params?: { node_id?: string };
+};
+
+export type WorkGraphPolicyWire = {
+  max_in_progress?: number;
+  candidate_count?: number;
+  rank_limit?: number;
+};
+
 export type WorkNextOperatorGate = {
   required?: boolean;
   ask_user_in_chat?: boolean;
@@ -899,6 +915,9 @@ export type WorkNextPacket = {
   /** Canonical single-step projection — prefer over parsing next_actions[0]. */
   next_action?: { action?: string; params?: Record<string, unknown>; reason?: string };
   alternative_actions?: Array<{ action?: string; params?: Record<string, unknown> }>;
+  /** Ranked optional tasks; loops still follow next_action unless operator picks claim_params. */
+  work_candidates?: WorkNextCandidateRow[];
+  work_graph_policy?: WorkGraphPolicyWire;
   /** Optional runtime diagnostics (harness v2 W4 + summary bottleneck). */
   diagnostics?: {
     harness_state?: HarnessStateProjection;
@@ -1537,6 +1556,13 @@ export function parseWorkNextPacket(raw: unknown): WorkNextPacket {
   if (nextWork && topReadiness && !nextWork.action_readiness) {
     nextWork = { ...nextWork, action_readiness: topReadiness };
   }
+  const workCandidates = Array.isArray(row.work_candidates)
+    ? (row.work_candidates.filter((item) => item && typeof item === 'object') as WorkNextCandidateRow[])
+    : undefined;
+  const workGraphPolicy =
+    row.work_graph_policy && typeof row.work_graph_policy === 'object'
+      ? (row.work_graph_policy as WorkGraphPolicyWire)
+      : undefined;
   const projectId =
     typeof row.project_id === 'number' && row.project_id > 0 ? row.project_id : undefined;
   const nodeId = topNodeId || (nextWork?.node_id ? String(nextWork.node_id) : undefined);
@@ -1636,6 +1662,8 @@ export function parseWorkNextPacket(raw: unknown): WorkNextPacket {
           ) as Array<{ action?: string; params?: Record<string, unknown> }>,
         }
       : {}),
+    ...(workCandidates?.length ? { work_candidates: workCandidates } : {}),
+    ...(workGraphPolicy ? { work_graph_policy: workGraphPolicy } : {}),
     ...(row.diagnostics && typeof row.diagnostics === 'object'
       ? { diagnostics: parseWorkNextDiagnostics(row.diagnostics) }
       : {}),
