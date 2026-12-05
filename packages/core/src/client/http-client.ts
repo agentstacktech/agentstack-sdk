@@ -4415,6 +4415,29 @@ export class HTTPClient extends SimpleEventEmitter {
 
     applyCsrfHeader(headers);
 
+    const lowerProjectId = headers['x-project-id'];
+    const upperProjectId = headers['X-Project-ID'];
+    if (
+      lowerProjectId &&
+      upperProjectId &&
+      String(lowerProjectId) !== String(upperProjectId)
+    ) {
+      logger.warn('SDK conflicting project id headers; keeping X-Project-ID', {
+        xProjectId: upperProjectId,
+        legacyLower: lowerProjectId,
+      });
+    }
+    const mergedProjectId = upperProjectId || lowerProjectId;
+    delete headers['x-project-id'];
+    if (mergedProjectId) {
+      const pidNum = Number(mergedProjectId);
+      if (Number.isFinite(pidNum) && pidNum > 0) {
+        headers['X-Project-ID'] = String(Math.trunc(pidNum));
+      } else {
+        delete headers['X-Project-ID'];
+      }
+    }
+
     return headers;
   }
 
