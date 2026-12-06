@@ -9,6 +9,7 @@ import { resolveAppStudioMcpAction } from './appStudioMcpActions.generated';
 import { stepNeedsSemanticAnchor } from './batchParamAnchorEval';
 import { parseMcpExecuteUiOutcome } from './parseMcpExecuteUiOutcome';
 import { MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS } from './budgets';
+import { timeoutMsForMcpStep } from './mcpHeavyActions';
 import { MCP_WORK_GRAPH_HOIST_KEYS, normalizeMcpWorkGraphPayload } from './workGraphHoist';
 
 export interface McpStep {
@@ -520,7 +521,15 @@ export async function mcpExecute(
     },
   };
 
-  const requestTimeoutMs = opts.timeoutMs ?? MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS;
+  const firstAction =
+    steps.length === 1 && steps[0]?.action ? String(steps[0].action) : '';
+  const requestTimeoutMs =
+    opts.timeoutMs ??
+  timeoutMsForMcpStep(
+      firstAction,
+      (steps[0]?.params ?? undefined) as { wait?: boolean; use_llm?: boolean } | undefined,
+      MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS,
+    );
   const maxAttempts = Math.max(1, opts.maxAttempts ?? 4);
   let delayMs = 1000;
   let lastRaw: unknown = null;
