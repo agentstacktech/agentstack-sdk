@@ -11,7 +11,10 @@ export function useCrm(
   return useSDKQuery(
     sdk,
     crmKeys.contacts(projectId, params),
-    () => sdk.crm.listContacts(projectId, params),
+    () =>
+      sdk.crm
+        .listContacts(projectId, params)
+        .then((res) => res.data as { contacts: unknown[]; total: number }),
     {
       enabled: projectId > 0,
       staleTime: 30_000,
