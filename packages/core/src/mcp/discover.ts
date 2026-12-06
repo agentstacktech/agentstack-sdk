@@ -16,6 +16,8 @@ export interface McpDiscoverOptions {
   sinceEtag?: string;
   /** Default true for catalog clients. */
   delta?: boolean;
+  /** Abort in-flight discover / by_intent (Compass goal route). */
+  signal?: AbortSignal;
 }
 
 export interface McpActionEffect {
@@ -139,7 +141,11 @@ async function mcpRestJson(
   if (locale && !headers['Accept-Language']) {
     headers['Accept-Language'] = locale;
   }
-  const res = await fetch(`${origin}${path}`, { ...init, headers });
+  const res = await fetch(`${origin}${path}`, {
+    ...init,
+    headers,
+    signal: opts.signal,
+  });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(JSON.stringify(data));
   return data;
