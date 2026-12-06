@@ -400,18 +400,37 @@ export function createAppUpdateCoordinator(config: AppUpdateCoordinatorConfig): 
       return;
     }
 
+    const snoozeUntilMs = state.snoozeUntil ?? readSnoozeUntil();
+    const snoozeExpired = state.status === 'snoozed' && snoozeUntilMs <= Date.now();
+
     if (
       ev.reason === 'build_id' &&
       ev.remoteBuildId &&
       state.remoteBuildId === ev.remoteBuildId &&
-      (state.status === 'pending' || state.status === 'snoozed')
+      (state.status === 'pending' || (state.status === 'snoozed' && !snoozeExpired))
     ) {
       emitBeacon({ type: 'pwa.update.duplicate_suppressed', reason: 'build_id_same_remote' });
       return;
     }
 
+    const forceUpdateRequired = computeForceUpdate(ev);
+    const remoteBuildChanged =
+      Boolean(ev.remoteBuildId) &&
+      Boolean(state.remoteBuildId) &&
+      ev.remoteBuildId !== state.remoteBuildId;
+    const minSupportedChanged =
+      ev.minSupportedBuildId != null &&
+      ev.minSupportedBuildId !== (state.minSupportedBuildId ?? null);
+
     const key = `${ev.reason}:${ev.serverStartedAt ?? ''}:${ev.remoteBuildId ?? ''}:${config.localBuildId}`;
-    if (key === lastEmittedKey && !fromRemote) {
+    if (
+      key === lastEmittedKey &&
+      !fromRemote &&
+      !forceUpdateRequired &&
+      !snoozeExpired &&
+      !remoteBuildChanged &&
+      !minSupportedChanged
+    ) {
       emitBeacon({ type: 'pwa.update.duplicate_suppressed', reason: String(ev.reason) });
       return;
     }
@@ -425,7 +444,6 @@ export function createAppUpdateCoordinator(config: AppUpdateCoordinatorConfig): 
     }
 
     const session = resolveSessionFlags(ev);
-    const forceUpdateRequired = computeForceUpdate(ev);
 
     // Already pending: silent upgrade / budget — never a second need_refresh pulse
     if (state.status === 'pending') {
@@ -763,6 +781,12 @@ export function createAppUpdateCoordinator(config: AppUpdateCoordinatorConfig): 
         serverStartedAt: msg.serverStartedAt,
         remoteBuildId: msg.remoteBuildId,
       };
+      const identity = snoozeIdentity(ev);
+      const storedIdentity = readSnoozeIdentity();
+      if (storedIdentity && storedIdentity !== identity) {
+        emitBeacon({ type: 'pwa.update.duplicate_suppressed', reason: 'dismiss_identity_mismatch' });
+        return;
+      }
       setState({
         status: 'snoozed',
         reason: msg.reason,
@@ -776,7 +800,19 @@ export function createAppUpdateCoordinator(config: AppUpdateCoordinatorConfig): 
       return;
     }
     if (msg.type === 'applying') {
-      setState({ status: 'applying', reason: msg.reason, detectedAt: Date.now() });
+      if (
+        state.status === 'pending' &&
+        state.reason &&
+        state.reason !== msg.reason
+      ) {
+        emitBeacon({ type: 'pwa.update.duplicate_suppressed', reason: 'applying_reason_mismatch' });
+        return;
+      }
+      setState({
+        status: 'applying',
+        reason: msg.reason,
+        detectedAt: Date.now(),
+      });
     }
   }
 

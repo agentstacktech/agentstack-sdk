@@ -107,6 +107,20 @@ describe('createAppUpdateCoordinator', () => {
     expect(coordinator.getState().remoteBuildId).toBe('remote-1');
   });
 
+  it('re-prompts after snooze expires even when signal key unchanged', () => {
+    const { coordinator } = makeCoordinator();
+    coordinator.ingestSignal({ reason: 'build_id', remoteBuildId: 'remote-1' });
+    coordinator.handleChannelMessage({
+      type: 'dismiss',
+      snoozeUntil: Date.now() - 1,
+      reason: 'build_id',
+      remoteBuildId: 'remote-1',
+    });
+    expect(coordinator.getState().status).toBe('snoozed');
+    coordinator.ingestSignal({ reason: 'build_id', remoteBuildId: 'remote-1' });
+    expect(coordinator.getState().status).toBe('pending');
+  });
+
   it('snoozes deploy for matching serverStartedAt identity', () => {
     const { coordinator } = makeCoordinator();
     coordinator.ingestSignal({
