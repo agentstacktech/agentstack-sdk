@@ -23,6 +23,16 @@ export interface McpCatalogDeltaCounters {
   fallback_revision_unknown?: number;
 }
 
+export interface NeuroCacheCoherenceMetrics {
+  coalesce_urgent_total?: number;
+  readback_ok_total?: number;
+  readback_mismatch_total?: number;
+  protein_flush_immediate_warn_total?: number;
+  confirm_latency_ms_p50?: number;
+  protein_flush_ms_p95?: number;
+  [key: string]: number | undefined;
+}
+
 export interface NeuroCacheStats {
   total_entries: number;
   total_bytes: number;
@@ -38,6 +48,7 @@ export interface NeuroCacheStats {
     protein_hot_region_miss?: number;
     gene_hot_promote?: number;
   };
+  coherence_metrics?: NeuroCacheCoherenceMetrics;
   note?: string;
 }
 
