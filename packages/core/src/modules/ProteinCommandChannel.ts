@@ -38,6 +38,7 @@ export function assertProteinCommandResponseOk(data: unknown): void {
       ? (d.result as Record<string, unknown>)
       : d;
   const mode = String(payload.commit_mode ?? '');
+  if (payload.coalesced === true) return;
   if (payload.flushed === false && (mode === 'dirty' || payload.dirty === true)) {
     throw new Error('protein_delta_not_flushed');
   }

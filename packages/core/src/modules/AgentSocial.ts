@@ -6,6 +6,7 @@
  */
 
 import { HTTPClient } from '../client/http-client';
+import { SDKNotImplementedError } from '../errors/SDKNotImplementedError';
 import type { APIResponse } from '../types';
 import { executeOrNotFoundFallback } from '../utils/httpDeleteIdempotent';
 
@@ -116,6 +117,13 @@ export class AgentSocial {
     opts?: Parameters<HTTPClient['get']>[2]
   ): Promise<APIResponse<Record<string, unknown>>> {
     return this.client.get('/api/social/initial-snapshot', params ?? {}, opts);
+  }
+
+  /**
+   * Reserved threads inbox API — not implemented. Use {@link AgentSocial.chatIndexGet}.
+   */
+  threads(): never {
+    throw new SDKNotImplementedError('AgentSocial.threads');
   }
 
   /**

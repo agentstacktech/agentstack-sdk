@@ -16,6 +16,20 @@ describe('assertProteinCommandResponseOk (R32)', () => {
     ).toThrow(/protein_dirty_flush_failed/);
   });
 
+  it('accepts coalesced dirty journal (write-behind)', () => {
+    expect(() =>
+      assertProteinCommandResponseOk({
+        success: true,
+        result: {
+          flushed: false,
+          dirty: true,
+          coalesced: true,
+          commit_mode: 'dirty',
+        },
+      }),
+    ).not.toThrow();
+  });
+
   it('throws on dirty flushed false (R35)', () => {
     expect(() =>
       assertProteinCommandResponseOk({

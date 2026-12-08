@@ -385,10 +385,24 @@ export function mergeExecuteEnvelopeIntoPacket<T extends Record<string, unknown>
   return normalizeMcpWorkGraphPayload(outRec) as T;
 }
 
+const MCP_TRANSPORT_SHED_TOKENS = [
+  'server_busy',
+  'dna_overloaded',
+  'database_pool_saturated',
+  'pool_saturated',
+  'registry_warming',
+  'admission_shed',
+  'session_resolve_busy',
+] as const;
+
 function isServerBusy(payload: unknown, status?: number): boolean {
-  if (status === 503) return true;
+  if (status === 503 || status === 429) return true;
+  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const err = (payload as { error?: { data?: { retryable?: boolean } } }).error;
+    if (err?.data?.retryable === true) return true;
+  }
   const text = JSON.stringify(payload ?? {}).toLowerCase();
-  return text.includes('server_busy');
+  return MCP_TRANSPORT_SHED_TOKENS.some((token) => text.includes(token));
 }
 
 /** HTTP admission / load-shed — safe to retry (work not committed). Mirrors plugin mcpTransportPolicy. */

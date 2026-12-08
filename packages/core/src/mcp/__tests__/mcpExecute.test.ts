@@ -91,6 +91,52 @@ describe('mcpExecute server_busy retry', () => {
     }
   });
 
+  it('retries JSON-RPC pool shed on HTTP 200 (rv-18)', async () => {
+    let calls = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: 2,
+            error: {
+              code: -32603,
+              message: 'database_pool_saturated',
+              data: {
+                code: 'dna_overloaded',
+                error: 'database_pool_saturated',
+                retryable: true,
+                retry_after_ms: 0,
+              },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          result: { results: [{ id: 'step_0', ok: true, result: { pong: true } }] },
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    try {
+      const out = await mcpExecute([{ action: 'system.ping', params: {} }], {
+        mcpUrl: 'https://agentstack.tech/mcp',
+        token: 'tok',
+        projectId: 1,
+        maxAttempts: 3,
+      });
+      expect(calls).toBe(2);
+      expect(out.ok).toBe(true);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('returns mcp_server_busy when retries exhausted', async () => {
     const original = globalThis.fetch;
     globalThis.fetch = (async () =>

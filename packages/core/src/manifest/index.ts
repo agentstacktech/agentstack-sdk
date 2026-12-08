@@ -15,3 +15,7 @@ export type {
 } from './appStudio';
 export { createAppStudioClient } from './appStudioClient';
 export type { AppStudioHttp } from './appStudioClient';
+export {
+  pollAppStudioBuildUntilTerminal,
+  type PollAppStudioBuildOptions,
+} from './pollAppStudioBuild';

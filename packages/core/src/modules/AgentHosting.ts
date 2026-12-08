@@ -3,6 +3,7 @@
  */
 
 import { HTTPClient } from '../client/http-client';
+import { mcpHostingStep } from '../hosting/mcpHostingStep';
 import { blobChunkSource, runResumableUpload } from '../media/resumableUpload';
 import { buildHostingZipOpId } from '../media/hostingZipUploadId';
 import type { APIResponse } from '../types';
@@ -774,19 +775,23 @@ export class AgentHosting {
       force?: boolean;
     },
   ) {
-    return this.client.post<{ ok: boolean; job_id?: string; status?: string; result?: Record<string, unknown> }>(
-      '/mcp/execute',
-      {
-        action: 'hosting.site.build',
-        params: { project_id: projectId, ...body },
-      },
-    );
+    return mcpHostingStep<{
+      ok: boolean;
+      job_id?: string;
+      status?: string;
+      result?: Record<string, unknown>;
+    }>(this.client, 'hosting.site.build', { project_id: projectId, ...body });
   }
 
-  getBuildStatus(jobId: string) {
-    return this.client.post<{ ok: boolean; job?: Record<string, unknown> }>('/mcp/execute', {
-      action: 'hosting.site.build_status',
-      params: { job_id: jobId },
-    });
+  getBuildStatus(jobId: string, projectId?: number) {
+    const params: Record<string, unknown> = { job_id: jobId };
+    if (projectId != null && projectId > 0) {
+      params.project_id = projectId;
+    }
+    return mcpHostingStep<{ ok: boolean; job?: Record<string, unknown> }>(
+      this.client,
+      'hosting.site.build_status',
+      params,
+    );
   }
 }

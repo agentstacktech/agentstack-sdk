@@ -26,6 +26,22 @@ export interface McpCatalogDeltaCounters {
 export interface NeuroCacheStats {
   total_entries: number;
   total_bytes: number;
+  hot_budget_bytes?: number;
+  hot_used_bytes?: number;
+  hot_headroom_bytes?: number;
+  cold_budget_bytes?: number;
+  cold_used_bytes?: number;
+  cold_headroom_bytes?: number;
+  admission_rejections?: number;
+  oversize_skips?: number;
+  cgroup_admission_rejections?: number;
+  host_memory_limit_bytes?: number | null;
+  coherence_metrics?: Record<string, number>;
+  gene_tag_scan?: {
+    scanned_keys?: number;
+    scan_limit?: number;
+    truncated?: boolean;
+  };
   memory_by_ns: Record<string, NamespaceMemoryDetail>;
   named_hit_rates: Record<string, number>;
   mcp_catalog_delta?: McpCatalogDeltaCounters;
@@ -39,6 +55,15 @@ export interface NeuroCacheStats {
     gene_hot_promote?: number;
   };
   note?: string;
+}
+
+/** Optional MCP/REST leaf write ack (write plane v2). */
+export interface CommitReceiptWire {
+  status: 'accepted' | 'confirmed';
+  op_id: string;
+  entity_key: string;
+  epoch?: number | null;
+  readback_ok?: boolean;
 }
 
 export interface EcsSystemHealthRow {
