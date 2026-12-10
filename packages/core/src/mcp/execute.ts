@@ -218,12 +218,14 @@ export type WorkflowCompletion = {
   advanced?: boolean;
   workflow_revision?: number;
   receipt_recorded?: boolean;
+  observation_only?: boolean;
   step_completion?: boolean;
   execution_advanced?: boolean;
   step_completion_result?: StepCompletionResult;
   workflow_run_id?: string;
   workflow_diagnostics?: WorkflowDiagnostic[];
   goal_verification?: GoalVerificationWire;
+  degraded?: Record<string, unknown>;
 };
 
 /** Pointer stamped on agentstack.execute batch root (result.v1). */

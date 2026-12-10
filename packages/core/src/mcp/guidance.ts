@@ -1,6 +1,10 @@
 /**
  * MCP onboarding guidance for SDK consumers.
  * Genetic tag: repo.platform.sdk.ai_surface.gen1
+ *
+ * Degraded RAG: when `context.get` returns `degraded.rag_memory=false` or batch
+ * `workflow_completion.degraded` (code E-110 / rag_embed_quota), surface
+ * `MCP_DEGRADED_RAG` in UI beacons instead of silent empty grounding.
  */
 
 import { normalizeMcpToolEnvelope } from '../agents/planGraph';
