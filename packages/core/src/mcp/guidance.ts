@@ -267,7 +267,7 @@ export interface McpSessionSetupLadderPhase {
 
 /** Mandatory session order (auth → project → context → work). Parity with ``session_setup_ladder_steps``. */
 export function sessionSetupLadderPhases(): McpSessionSetupLadderPhase[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                              return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
     { phase: 1, id: 'authenticate', title: 'Authenticate' },
     { phase: 2, id: 'project', title: 'Select or create project', recipeId: 'mcp_session_setup' },
     { phase: 3, id: 'bind_context', title: 'Bind context.project_id' },
@@ -298,7 +298,7 @@ export interface McpClosedLoopLadderStep {
 
 /** Parity with onboarding bundle ``closed_loop_ladder``. */
 export function closedLoopLadderSteps(): McpClosedLoopLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            return [
     {
       step: 0,
       stepId: 'session',
@@ -503,14 +503,6 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   guidance_user_row_not_found: "auth.get_profile then agents.work_next handoff=true",
   orchestrator_agent_stale: "Bound agent_uuid no longer matches fleet — agents.reconcile_binding repair=true; agents.ensure_agent when the template row is missing; then agents.work_next handoff=true.",
   plan_archive_no_effect: "Archive patch matched no nodes — agents.plan_get detail=compact; confirm archive_ids / node_id scope; use agents.plan_patch with if_match_revision, not empty ops.",
-  plan_archive_page_blob_missing:
-    "Stale task_archive.pages refs — RebuildBackend then agents.plan_prune_stale_archive_refs dry_run=true remove_blob_missing=true, apply, diagnostics.consistency.scan scan_profile=graph_health sync_plan=false (docs/operations/WORK_GRAPH_OPS_RUNBOOK.md).",
-  logic_not_found:
-    "logic.list then logic.get with same env_uuid; after logic.create await flush — invalidate logic read surface; sandbox writes need generation env_uuid on context and tool params.",
-  export_not_found:
-    "script.get meta.exports must include the export name — logic.dry_run uses defineCommand.name / defineFn id; repeat script.put + script.publish with the same env_uuid as list/get.",
-  not_found:
-    "Unknown resource id for this project slice — script.list / script.put / generation.promote for StackScript; logic.list for rules; confirm env_uuid matches the write sandbox.",
   dependency_failed: "Prerequisite batch step did not succeed — fix or remove dependsOn; poll verification_action before retrying dependent step",
   graph_storage_empty: "Prod task_list leaf is empty at revision 0 with storage hash — restore via generation supply and agents.plan_patch; do not empty-overwrite revision 0.",
   idle: "Orchestrator graph has no tasks yet (revision 0) — valid idle; seed with agents.plan_propose or agents.plan_patch before claim/execute.",
@@ -825,7 +817,7 @@ export function httpBootstrapLadderSteps(apiBase = ''): McpHttpBootstrapLadderSt
 
 /** Parity with onboarding bundle ``discovery_ladder`` (relative paths). */
 export function discoveryLadderSteps(): McpDiscoveryLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                              return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
     {
       step: 0,
       label: 'Session probe',
