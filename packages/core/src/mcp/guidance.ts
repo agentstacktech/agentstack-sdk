@@ -263,7 +263,7 @@ export interface McpSessionSetupLadderPhase {
 
 /** Mandatory session order (auth → project → context → work). Parity with ``session_setup_ladder_steps``. */
 export function sessionSetupLadderPhases(): McpSessionSetupLadderPhase[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                              return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                          return [
     { phase: 1, id: 'authenticate', title: 'Authenticate' },
     { phase: 2, id: 'project', title: 'Select or create project', recipeId: 'mcp_session_setup' },
     { phase: 3, id: 'bind_context', title: 'Bind context.project_id' },
@@ -294,7 +294,7 @@ export interface McpClosedLoopLadderStep {
 
 /** Parity with onboarding bundle ``closed_loop_ladder``. */
 export function closedLoopLadderSteps(): McpClosedLoopLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    return [
     {
       step: 0,
       stepId: 'session',
@@ -813,7 +813,7 @@ export function httpBootstrapLadderSteps(apiBase = ''): McpHttpBootstrapLadderSt
 
 /** Parity with onboarding bundle ``discovery_ladder`` (relative paths). */
 export function discoveryLadderSteps(): McpDiscoveryLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                              return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                          return [
     {
       step: 0,
       label: 'Session probe',
@@ -1467,6 +1467,16 @@ export function workflowDiagnosticsFromEnvelope(
 export const MCP_CERTIFICATION_RECIPE_ID = 'mcp_agent_certification_v1';
 
 export const MCP_TENANT_BUSINESS_ASSISTANT_RECIPE_ID = 'mcp_tenant_business_assistant_v1';
+
+/** Operator / audit narrative — ingress drops vs failures (MCP-1210-22). */
+export const MCP_BATCH_INGRESS_HONESTY = {
+  ingressDroppedField: 'ingress_dropped_step_ids',
+  strictFailureCodes: ['discovery_search_collapsed'] as const,
+  verificationOption: 'options.verification=true',
+  schedulerTaskIdFormat: 'task_YYYYMMDD_HHMMSS_ffffff (opaque_id — not UUID)',
+  schedulerCommandCatalog: 'scheduler.list_commands',
+  planArchiveCanonical: 'agents.plan_archive_branch',
+} as const;
 
 /** Run any MCP platform recipe from Compass / tooling (`core.mcp.self_description.gen1`). */
 export type McpPlaybookRecipeResult = {

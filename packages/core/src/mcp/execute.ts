@@ -423,6 +423,23 @@ export function parseRetryAfterMs(res: Response): number | null {
   return null;
 }
 
+/**
+ * Registry-warming / MCP execute retry delay (DRY with cursor-plugin mcpOpTimeout).
+ * Prefers wire ``retry_after_ms``, then HTTP Retry-After, then 2200ms default.
+ */
+export function registryWarmingRetryDelayMs(
+  data?: { retry_after_ms?: number | string } | null,
+  res?: Response,
+): number {
+  const ms = Number(data?.retry_after_ms);
+  if (Number.isFinite(ms) && ms > 0) return Math.min(ms, 60_000);
+  if (res) {
+    const fromHeader = parseRetryAfterMs(res);
+    if (fromHeader != null) return fromHeader;
+  }
+  return 2200;
+}
+
 /** Delay before next MCP HTTP attempt; honors Retry-After then exponential fallback. */
 export function mcpExecuteRetryDelayMs(
   res: Response,
@@ -1051,7 +1068,15 @@ export function summarizeMcpBatchOutcome(result: McpExecuteResult): {
     };
   }
   if (ui.state === 'success') {
-    return { state: 'success', message: 'All steps succeeded', succeededCount: n, failedStepIds: failed };
+    const root = result.raw && typeof result.raw === 'object' ? (result.raw as Record<string, unknown>) : {};
+    const ingressDropped = Array.isArray(root.ingress_dropped_step_ids)
+      ? root.ingress_dropped_step_ids.length
+      : 0;
+    const msg =
+      ingressDropped > 0
+        ? `All executed steps succeeded (${ingressDropped} ingress-coalesced read(s) omitted; see workflow_diagnostics)`
+        : 'All steps succeeded';
+    return { state: 'success', message: msg, succeededCount: n, failedStepIds: failed };
   }
   return {
     state: 'error',
