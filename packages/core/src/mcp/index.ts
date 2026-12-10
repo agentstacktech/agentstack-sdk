@@ -43,6 +43,11 @@ export {
   type InverseEnvelope,
 } from './execute';
 export {
+  mcpWriteScopeReady,
+  usesCrossProjectIdentityMcpScope,
+  type McpProjectScopeInput,
+} from './mcpProjectScope';
+export {
   APP_STUDIO_MCP_ALIASES,
   APP_STUDIO_MCP_CANONICAL_ACTIONS,
   isAppStudioMcpAction,

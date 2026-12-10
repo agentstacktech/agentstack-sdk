@@ -54,6 +54,20 @@ export function isPlanWipFull(error: unknown): boolean {
   return errorDetailString(error).toLowerCase() === 'wip_full';
 }
 
+export function isPlanClaimOwnerConflict(error: unknown): boolean {
+  return errorDetailString(error).toLowerCase() === 'plan_claim_owner_conflict';
+}
+
+export function leaseHolderFromPlanError(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const data =
+    (error as { response?: { data?: Record<string, unknown> } }).response?.data ??
+    (error as { data?: Record<string, unknown> }).data;
+  if (!data || typeof data !== 'object') return undefined;
+  const holder = data.lease_holder ?? data.holder;
+  return typeof holder === 'string' && holder.trim() ? holder.trim() : undefined;
+}
+
 export function isPlanRoleMismatch(error: unknown): boolean {
   const code = errorDetailString(error).toLowerCase();
   return code === 'role_mismatch' || code.includes('role_mismatch');

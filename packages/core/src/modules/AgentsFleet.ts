@@ -1190,6 +1190,8 @@ export class AgentsFleet {
       observed?: Record<string, unknown>;
       /** Attach sandbox generation_pending summary (promote/diff ladder). */
       include_generation_pending?: boolean;
+      /** Fleet + execution eligibility rollup (MCP parity; prefer over ``detail: full`` for polls). */
+      include_execution_eligibility?: boolean;
     },
     options?: { signal?: AbortSignal },
   ): Promise<import('../agents/planGraph').WorkNextPacket> {
@@ -1220,6 +1222,12 @@ export class AgentsFleet {
       if (params.blocked_cursor) query.blocked_cursor = String(params.blocked_cursor);
       if (params.blocked_limit != null) {
         query.blocked_limit = String(params.blocked_limit);
+      }
+      if (params.include_execution_eligibility) {
+        query.include_execution_eligibility = 'true';
+      }
+      if (params.include_generation_pending) {
+        query.include_generation_pending = 'true';
       }
       if (params.workflow_run_id) {
         query.workflow_run_id = String(params.workflow_run_id);

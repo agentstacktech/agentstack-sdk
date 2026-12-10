@@ -9,6 +9,12 @@ export const journalBuildReceiptSchema = z.object({
   preview_url: z.string().optional(),
   prod_url: z.string().optional(),
   built_from_sha: z.string().optional(),
+  git_commit_requested: z.boolean().optional(),
+  honesty_code: z.string().optional(),
+  compile_root_enqueued: z.string().optional(),
+  compile_root_resolved: z.string().optional(),
+  compile_root_mismatch_warning: z.boolean().optional(),
+  worktree_kind: z.enum(['journal', 'protected', 'prod_main', 'none']).optional(),
   /** True when git journal reflects the put (hosting.workspace.file.put honesty). */
   journal_committed: z.boolean().optional(),
   /** Alias for UI: git journal matched workspace write (inverse of journal_write_drift). */
@@ -39,6 +45,25 @@ export function parseJournalBuildReceipt(body: Record<string, unknown>): Journal
     preview_url: preview,
     prod_url: typeof body.prod_url === 'string' ? body.prod_url : undefined,
     built_from_sha: String(job.sources_sha ?? job.built_from_sha ?? '').trim() || undefined,
+    git_commit_requested:
+      typeof body.git_commit_requested === 'boolean'
+        ? body.git_commit_requested
+        : typeof job.git_commit_requested === 'boolean'
+          ? job.git_commit_requested
+          : undefined,
+    honesty_code:
+      String(body.honesty_code ?? job.honesty_code ?? '').trim() || undefined,
+    compile_root_enqueued:
+      String(job.compile_root_enqueued ?? body.compile_root_enqueued ?? '').trim() || undefined,
+    compile_root_resolved:
+      String(job.compile_root_resolved ?? body.compile_root_resolved ?? '').trim() || undefined,
+    compile_root_mismatch_warning: Boolean(
+      job.compile_root_mismatch_warning ?? body.compile_root_mismatch_warning,
+    ),
+    worktree_kind:
+      (['journal', 'protected', 'prod_main', 'none'] as const).find(
+        (k) => k === String(job.worktree_kind ?? body.worktree_kind ?? '').trim(),
+      ) ?? undefined,
     journal_committed: journalCommitted,
     git_commit_honesty:
       journalCommitted === true && !Boolean(body.journal_write_drift ?? job.journal_write_drift),

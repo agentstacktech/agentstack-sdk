@@ -25,6 +25,8 @@
     "generation.diff_vs_prod",
     "generation.gates",
     "genetic.reindex",
+    "hosting.deploy_files",
+    "hosting.git.promote_branch",
     "projects.limits.get",
     "projects.readiness.get",
     "rag.document_add",

@@ -825,7 +825,15 @@ export type WorkNextOperatorGate = {
   silence_is_failure?: boolean;
 };
 
+export type WorkNextHydrateContract = {
+  mode?: string;
+  fleet_loaded?: boolean;
+  claim_allowed?: boolean;
+  operator_note?: string | null;
+};
+
 export type WorkNextPacket = {
+  hydrate_contract?: WorkNextHydrateContract;
   goal?: { id?: string; title?: string; progress?: unknown };
   /** Server instruction focus (may differ from URL focus_node_id). */
   plan_focus?: { node_id?: string; goal_id?: string };
@@ -1288,10 +1296,24 @@ export function isWorkNextActionableState(state?: string | null): boolean {
 /** False when server RBAC/fleet marked claim unavailable (W13-03). */
 export function canClaimFromWorkNext(packet?: WorkNextPacket | null): boolean {
   if (!packet) return false;
+  if (packet.hydrate_contract?.claim_allowed === false) return false;
   if (packet.claim?.available === false) return false;
   const readiness = packet.next_work?.action_readiness;
   if (readiness && readiness.can_claim === false) return false;
   return true;
+}
+
+/** INC-155654-01 — rank_only compact poll cannot drive plan_claim CAS. */
+export function workNextNeedsFullHydrateBeforeClaim(
+  packet?: WorkNextPacket | null,
+): boolean {
+  if (!packet) return false;
+  const mode = String(packet.hydrate_contract?.mode ?? packet.detail ?? '')
+    .trim()
+    .toLowerCase();
+  if (mode === 'rank_only') return true;
+  if (packet.hydrate_contract?.claim_allowed === false) return true;
+  return false;
 }
 
 /** False when server marked execute unavailable (D-RBAC / post-plan_execute handoff). */
@@ -1578,7 +1600,22 @@ export function parseWorkNextPacket(raw: unknown): WorkNextPacket {
       : blocked?.length
         ? 'blocked'
         : undefined;
+  const hydrateContractRaw = row.hydrate_contract;
+  let hydrate_contract: WorkNextHydrateContract | undefined;
+  if (hydrateContractRaw && typeof hydrateContractRaw === 'object') {
+    hydrate_contract = hydrateContractRaw as WorkNextHydrateContract;
+  } else if (
+    row.operator_claim_requires_full_hydrate === true ||
+    row.packet_class === 'rank_only'
+  ) {
+    hydrate_contract = {
+      mode: String(row.packet_class || row.hydrate_mode || 'rank_only'),
+      fleet_loaded: row.fleet_skipped !== true,
+      claim_allowed: row.operator_claim_requires_full_hydrate !== true,
+    };
+  }
   return {
+    ...(hydrate_contract ? { hydrate_contract } : {}),
     ...(goal ? { goal } : {}),
     ...(inferredState ? { state: inferredState } : {}),
     ...(projectId ? { project_id: projectId } : {}),
@@ -3283,6 +3320,32 @@ function pickWorkGraphLocale(params: Record<string, unknown>): string | undefine
   return tag || undefined;
 }
 
+function buildWorkNextRefreshBody(
+  goalId: string | undefined,
+  envUuid: string | undefined,
+  home: 'project' | 'self' | 'project_self' | undefined,
+  locale: string | undefined,
+  detail: 'compact' | 'full',
+): Record<string, unknown> {
+  const graphHome = parseGraphHomeParam(home);
+  const env = String(envUuid ?? '').trim();
+  const body: Record<string, unknown> = {
+    detail,
+    ...mcpGraphHomeFields(home),
+  };
+  if (detail === 'compact') {
+    body.rank_only = true;
+  } else {
+    body.include_execution_eligibility = true;
+    body.claim = false;
+    body.repair = false;
+  }
+  if (goalId) body.goal_id = goalId;
+  if (env && isSandboxEnvAllowedForGraphHome(graphHome)) body.env_uuid = env;
+  if (locale) body.locale = locale;
+  return body;
+}
+
 function refreshWorkNext(
   fleet: WorkGraphFleetLike,
   projectId: number,
@@ -3292,15 +3355,20 @@ function refreshWorkNext(
   locale?: string,
 ): Promise<WorkNextPacket> {
   const gid = explicitGoalId(goalId);
-  const graphHome = parseGraphHomeParam(home);
-  const env = String(envUuid ?? '').trim();
-  const body: Record<string, unknown> = {
-    detail: 'full',
-    ...mcpGraphHomeFields(home),
-  };
-  if (gid) body.goal_id = gid;
-  if (env && isSandboxEnvAllowedForGraphHome(graphHome)) body.env_uuid = env;
-  if (locale) body.locale = locale;
+  const body = buildWorkNextRefreshBody(gid, envUuid, home, locale, 'compact');
+  return fleet.workNext(projectId, body).then((raw) => parseWorkNextPacket(raw));
+}
+
+function refreshWorkNextFull(
+  fleet: WorkGraphFleetLike,
+  projectId: number,
+  goalId?: string,
+  envUuid?: string,
+  home?: 'project' | 'self' | 'project_self',
+  locale?: string,
+): Promise<WorkNextPacket> {
+  const gid = explicitGoalId(goalId);
+  const body = buildWorkNextRefreshBody(gid, envUuid, home, locale, 'full');
   return fleet.workNext(projectId, body).then((raw) => parseWorkNextPacket(raw));
 }
 
@@ -3930,6 +3998,23 @@ export async function runWorkGraphLoop(
     if (packet.state === 'idle') break;
     let step = primaryWorkGraphAction(packet);
     if (!step?.action) break;
+    if (
+      step.action === 'agents.plan_claim' &&
+      workNextNeedsFullHydrateBeforeClaim(packet)
+    ) {
+      packet = parseWorkNextPacket(
+        await refreshWorkNextFull(
+          fleet,
+          projectId,
+          goalId,
+          env,
+          home,
+          pickWorkGraphLocale(step.params ?? {}),
+        ),
+      );
+      step = primaryWorkGraphAction(packet);
+      if (!step?.action) break;
+    }
     if (
       step.action === 'agents.plan_claim' &&
       !canClaimFromWorkNext(packet)
