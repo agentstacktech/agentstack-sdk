@@ -41,6 +41,20 @@ import type {
   AppearanceSettings,
 } from '../types';
 
+const SUPPORTED_LANGUAGE_CODES = ['en', 'ru', 'pt', 'tr'] as const;
+type SupportedLanguageCode = (typeof SUPPORTED_LANGUAGE_CODES)[number];
+
+function normalizeLanguageCode(value: unknown): SupportedLanguageCode | null {
+  const primary = String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, '-')
+    .split('-', 1)[0];
+  return SUPPORTED_LANGUAGE_CODES.includes(primary as SupportedLanguageCode)
+    ? (primary as SupportedLanguageCode)
+    : null;
+}
+
 export interface LoginCredentials {
   email: string;
   password: string;
@@ -136,7 +150,8 @@ export interface SocialLinks {
 export interface WidgetConfig {
   projectId: string;
   theme?: 'light' | 'dark';
-  language?: 'en' | 'ru';
+  /** Server-supported short codes and BCP-47 tags; `tr-TR` is stored as `tr`. */
+  language?: 'en' | 'ru' | 'pt' | 'tr' | 'en-US' | 'ru-RU' | 'pt-BR' | 'tr-TR';
   allowedOrigins?: string[];
   apiBase?: string;
 }
@@ -2341,7 +2356,19 @@ export class AgentAuth extends SimpleEventEmitter {
    */
   async getSettings(options?: any): Promise<UserSettings> {
     const response = await this.client.get('/auth/settings', undefined, options);
-    return response.data;
+    const payload: unknown = response.data;
+    if (
+      typeof payload === 'object' &&
+      payload !== null &&
+      'success' in payload &&
+      'data' in payload
+    ) {
+      const data = (payload as { data?: unknown }).data;
+      if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
+        return data as UserSettings;
+      }
+    }
+    return payload as UserSettings;
   }
 
   /**
@@ -2448,15 +2475,10 @@ export class AgentAuth extends SimpleEventEmitter {
   /**
    * Получение языка пользователя
    */
-  async getLanguage(): Promise<string> {
+  async getLanguage(): Promise<SupportedLanguageCode> {
     try {
       const response = await this.getSettingsValue('language');
-      const language = response.value;
-      const low = typeof language === 'string' ? language.trim().toLowerCase() : '';
-      if (low.startsWith('ru')) return 'ru';
-      if (low.startsWith('pt')) return 'pt';
-      if (low.startsWith('en')) return 'en';
-      return 'en';
+      return normalizeLanguageCode(response.value) ?? 'en';
     } catch {
       return 'en';
     }
@@ -2466,19 +2488,11 @@ export class AgentAuth extends SimpleEventEmitter {
    * Установка языка пользователя
    */
   async setLanguage(language: string): Promise<void> {
-    const text = String(language || '').trim();
-    const low = text.toLowerCase().replace('_', '-');
-    const ok =
-      low === 'en' ||
-      low === 'ru' ||
-      low === 'pt' ||
-      low.startsWith('en-') ||
-      low.startsWith('ru-') ||
-      low.startsWith('pt-');
-    if (!ok) {
-      throw new Error('Language must be en, ru, or pt');
+    const code = normalizeLanguageCode(language);
+    if (!code) {
+      throw new Error('Language must be en, ru, pt, or tr');
     }
-    await this.setSettingsValue('language', text);
+    await this.setSettingsValue('language', code);
   }
 
   /**

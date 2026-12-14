@@ -108,6 +108,7 @@ describe('AgentAuth', () => {
     });
 
     it('should throw on 502 gateway errors instead of returning null', async () => {
+      jest.useFakeTimers();
       const loginData = {
         email: 'test@example.com',
         password: 'password',
@@ -118,10 +119,16 @@ describe('AgentAuth', () => {
         response: { status: 502, data: { detail: 'Bad Gateway' } },
         message: 'Request failed with status code 502',
       };
-      mockHttpClient.post.mockRejectedValueOnce(axiosLike);
+      mockHttpClient.post.mockRejectedValue(axiosLike);
 
-      // Must reject (never return null) when the API is unavailable.
-      await expect(auth.login(loginData)).rejects.toThrow();
+      try {
+        // Advance the server-directed retry window without a real 2s wall wait.
+        const rejection = expect(auth.login(loginData)).rejects.toThrow();
+        await jest.advanceTimersByTimeAsync(60_000);
+        await rejection;
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('should logout successfully', async () => {
@@ -318,10 +325,18 @@ describe('AgentAuth', () => {
 
       const result = await auth.refreshToken(refreshData);
 
-      expect(mockHttpClient.post).toHaveBeenCalledWith('/auth/refresh', refreshData, {
-        skipAuthStateCheck: true,
-      });
-      expect(result).toEqual(expectedResponse);
+      expect(mockHttpClient.post).toHaveBeenCalledWith(
+        '/auth/refresh',
+        { ...refreshData, mint_id: expect.any(String) },
+        expect.objectContaining({
+          skipAuthStateCheck: true,
+          headers: expect.objectContaining({
+            'Idempotency-Key': expect.any(String),
+            'X-Mint-Id': expect.any(String),
+          }),
+        })
+      );
+      expect(result).toEqual(expect.objectContaining(expectedResponse));
     });
   });
 
@@ -427,13 +442,19 @@ describe('AgentAuth', () => {
   describe('Settings Management', () => {
     it('should get settings', async () => {
       mockHttpClient.get.mockResolvedValueOnce({
-        data: testSettings,
+        data: { success: true, data: testSettings },
       });
 
       const result = await auth.getSettings();
 
       expect(mockHttpClient.get).toHaveBeenCalledWith('/auth/settings', undefined, undefined);
       expect(result).toEqual(testSettings);
+    });
+
+    it('keeps compatibility with a direct settings payload', async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ data: testSettings });
+
+      await expect(auth.getSettings()).resolves.toEqual(testSettings);
     });
 
     it('should update settings', async () => {
@@ -465,6 +486,30 @@ describe('AgentAuth', () => {
         value: theme,
       });
       expect(result).toBeUndefined();
+    });
+
+    it.each(['tr', 'tr-TR', 'tr_TR'])('normalizes Turkish language input %s', async (language) => {
+      mockHttpClient.post.mockResolvedValueOnce({ data: {} });
+
+      await auth.setLanguage(language);
+
+      expect(mockHttpClient.post).toHaveBeenCalledWith('/auth/settings/set', {
+        path: 'language',
+        value: 'tr',
+      });
+    });
+
+    it('reads Turkish language settings', async () => {
+      mockHttpClient.get.mockResolvedValueOnce({ data: { value: 'tr-TR' } });
+
+      await expect(auth.getLanguage()).resolves.toBe('tr');
+    });
+
+    it('rejects unsupported language settings before making a request', async () => {
+      await expect(auth.setLanguage('de')).rejects.toThrow(
+        'Language must be en, ru, pt, or tr',
+      );
+      expect(mockHttpClient.post).not.toHaveBeenCalled();
     });
 
     it('should set notification', async () => {

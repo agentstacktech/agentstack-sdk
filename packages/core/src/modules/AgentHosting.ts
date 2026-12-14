@@ -228,6 +228,20 @@ export class AgentHosting {
     });
   }
 
+  setReleaseRetention(
+    projectId: number,
+    body: { releases_max_per_site?: number; release_trees_keep?: number },
+  ) {
+    return this.client.post<{
+      success: boolean;
+      releases_max_per_site?: number;
+      release_trees_keep?: number;
+    }>('/hosting/quota/retention', {
+      project_id: projectId,
+      ...body,
+    });
+  }
+
   createBucket(body: BucketCreateBody) {
     return this.client.post<{ bucket_id: string; site: unknown }>('/hosting/buckets', body);
   }

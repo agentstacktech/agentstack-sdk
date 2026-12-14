@@ -13,6 +13,7 @@ export {
 } from './discovery';
 export { SerialMutationQueue } from './command-queue';
 export { executeBatchSplit, splitMcpBatchByScope, type McpBatchPayload, type McpBatchStep } from './mcpBatchSplit';
+export { coalesceDuplicatePlanGetInBatch } from './mcpBatchPlanGetCoalesce';
 export {
   parsePath,
   getPath,

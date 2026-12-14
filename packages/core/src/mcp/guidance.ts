@@ -267,7 +267,7 @@ export interface McpSessionSetupLadderPhase {
 
 /** Mandatory session order (auth → project → context → work). Parity with ``session_setup_ladder_steps``. */
 export function sessionSetupLadderPhases(): McpSessionSetupLadderPhase[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                    return [
     { phase: 1, id: 'authenticate', title: 'Authenticate' },
     { phase: 2, id: 'project', title: 'Select or create project', recipeId: 'mcp_session_setup' },
     { phase: 3, id: 'bind_context', title: 'Bind context.project_id' },
@@ -298,7 +298,7 @@ export interface McpClosedLoopLadderStep {
 
 /** Parity with onboarding bundle ``closed_loop_ladder``. */
 export function closedLoopLadderSteps(): McpClosedLoopLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              return [
     {
       step: 0,
       stepId: 'session',
@@ -421,6 +421,7 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   expired_claim: "agents.plan_reclaim_stale — lease expired; do not treat as dependency_blocked",
   wip_full: "Project WIP cap (config work_graph.max_in_progress, default 20) — complete/release in_progress claims; work_candidates may still list blocked-ready work; retry plan_claim when room returns",
   plan_graph_load_failed: "DNA/graph slice failed to load — plan_get (compact) then retry. If patch used a long title (>256), use patch_text or shorten title; see validation_error + field=title instead of this code when preflight maps PGVE.",
+  generation_env_mismatch: "auto_generation_mode is off — call generation.fork or omit env_uuid on reads",
   plan_graph_unavailable: "The scoped graph stayed unavailable after one cache-bypass reload - inspect agents.plan_get (compact); if it also fails, stop claiming work and report a graph/storage incident.",
   pin_inventory_full: "Goal pin inventory at active_max — unpin a slot (plan affinity) then retry agents.plan_claim",
   pin_slot_not_found: "No matching goal pin slot for skill_id and agent_id — agents.plan_get pin_slots then retry",
@@ -445,7 +446,9 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   decomposition_blocked: "agents.plan_propose mode=decompose_node — parent has open decomposition children",
   already_claimed: "agents.work_next — check in_progress lease (H11); handoff if wrong agent; plan_reclaim_stale if stale",
   not_executable: "kind note and catalog are memory, not work. Do not plan_claim them. Claim a task, step, or issue on the same home.",
-  status_not_claimable: "agents.plan_get on the same home. Claim only pending or ready nodes, or an in_progress node whose lease has expired.",
+  status_not_claimable: "agents.plan_get on the same home. Claim pending, ready, verifying (QA / verification lane — qa_engineer with can_verify), or in_progress when the lease expired.",
+  verification_pending: "status=verifying — agents.plan_claim with qa_engineer / verifier fleet (review evidence; independent reviewer policy still applies).",
+  projection_empty_see_summary: "Unscoped plan_get detail=compact omits task rows by wire budget — read summary.counts_by_status or pass node_id + max_depth 1..2 for a subtree.",
   skill_mismatch: "agents.work_next handoff=true — skill_ids mismatch; follow recovery.next_actions",
   missing_capability: "agents.ensure_agent create=false (H5) then create=true, or plan_propose mode=repair_plan",
   internal_execution_error: "agents.plan_recovery_scan → plan_propose mode=repair_plan; retry after catalog refresh",
@@ -817,7 +820,7 @@ export function httpBootstrapLadderSteps(apiBase = ''): McpHttpBootstrapLadderSt
 
 /** Parity with onboarding bundle ``discovery_ladder`` (relative paths). */
 export function discoveryLadderSteps(): McpDiscoveryLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                    return [
     {
       step: 0,
       label: 'Session probe',
@@ -1743,7 +1746,7 @@ export async function fetchDiscoveryStatus(opts: {
 }
 
 /** Supported BCP-47 tags for MCP instruction-plane copy (parity with locale_tags.py). */
-export type Bcp47Locale = 'en-US' | 'ru-RU' | 'pt-BR';
+export type Bcp47Locale = 'en-US' | 'ru-RU' | 'pt-BR' | 'tr-TR';
 
 /** Typed params for discovery.search — pass locale for localized instruction slices. */
 export type DiscoverySearchParams = {

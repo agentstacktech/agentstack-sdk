@@ -16,7 +16,7 @@ export interface UserPreferences {
   /** UI theme */
   theme?: 'light' | 'dark' | 'system';
   
-  /** Interface language */
+  /** Interface language; server profile settings accept `tr` or `tr-TR` (stored as `tr`). */
   language?: string;
   
   /** Timezone */

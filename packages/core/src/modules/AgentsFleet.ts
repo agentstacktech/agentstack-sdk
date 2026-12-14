@@ -1206,7 +1206,15 @@ export class AgentsFleet {
       (params.observed &&
         typeof params.observed === 'object' &&
         Object.keys(params.observed).length > 0);
-    if (restHome && !claim && !hasIngress) {
+    /** REST GET is compact loop default; eligibility panels need MCP parity fields. */
+    const expand = params.expand;
+    const hasExpandPanels =
+      expand != null &&
+      (Array.isArray(expand) ? expand.length > 0 : String(expand).trim().length > 0);
+    const preferMcpWorkNext =
+      params.include_execution_eligibility === true ||
+      (params.detail === 'full' && hasExpandPanels);
+    if (restHome && !claim && !hasIngress && !preferMcpWorkNext) {
       const query: Record<string, string | string[]> = { ...scope };
       if (params.goal_id) query.goal_id = String(params.goal_id);
       if (params.agent_id) query.agent_id = String(params.agent_id);

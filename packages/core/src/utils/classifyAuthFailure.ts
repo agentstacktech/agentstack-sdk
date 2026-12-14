@@ -168,7 +168,6 @@ const TRANSIENT_SESSION_MISS_REASONS = new Set([
   'server_busy',
   'session_resolve_busy',
   'cache_epoch_stale',
-  'session_row_missing',
   'no_user',
   'project_mismatch',
 ]);

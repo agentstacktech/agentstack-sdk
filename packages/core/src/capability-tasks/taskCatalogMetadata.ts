@@ -14,6 +14,7 @@ export const TASK_CATALOG_METADATA: readonly TaskCatalogEntry[] = [
   { taskId: 'rag.collection_create', domain: 'rag.collection', comfortBudget: 2, executionMode: 'inline', shells: ['dev', 'user'] },
   { taskId: 'rag.ingest_text', domain: 'rag.document', comfortBudget: 3, executionMode: 'inline', shells: ['dev', 'user'] },
   { taskId: 'rag.search_smoke', domain: 'rag.search', comfortBudget: 2, executionMode: 'inline', shells: ['dev', 'user'] },
+  { taskId: 'scheduler.job.create', domain: 'scheduler.job', comfortBudget: 3, executionMode: 'inline', shells: ['dev', 'user'] },
   { taskId: 'storage.upload', domain: 'storage.file', comfortBudget: 3, executionMode: 'inline', shells: ['dev', 'user'] },
   { taskId: 'storage.delete', domain: 'storage.file', comfortBudget: 3, executionMode: 'split', shells: ['dev', 'user'] },
   { taskId: 'storage.move', domain: 'storage.file', comfortBudget: 3, executionMode: 'split', shells: ['dev', 'user'] },

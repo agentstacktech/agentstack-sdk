@@ -29,6 +29,8 @@ sdk.platform.auth.useApiKey(process.env.AGENTSTACK_API_KEY!, Number(process.env.
 const projects = await sdk.platform.api.getProjects();
 ```
 
+Server profile locale is independent of timezone and currency. Set Turkish with `await sdk.platform.auth.setSettingsValue('locale', 'tr')`; the server also accepts `tr-TR` and stores the normalized short code `tr`.
+
 **15-line agent script (copy-paste):**
 
 ```typescript

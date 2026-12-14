@@ -11,23 +11,23 @@ export function isLedgerSettled(credit: unknown): boolean {
   return value === WALLET_CREDIT_OK || value === 'grant_only';
 }
 
-/** GET /payments body, `{ payment }`, checkout `session`, or nested payment slice. */
-/** Checkout session / payment poll — paid only when wallet_credit settled to ok. */
+function creditOf(payload: Record<string, unknown> | null | undefined): unknown {
+  if (!payload) return undefined;
+  const payment = payload.payment as Record<string, unknown> | undefined;
+  const session = payload.session as Record<string, unknown> | undefined;
+  return payload.wallet_credit ?? payment?.wallet_credit ?? session?.wallet_credit;
+}
+
+/** Shop checkout is paid only when money landed (`wallet_credit=ok`). */
 export function isCheckoutSessionPaid(
   payload: Record<string, unknown> | null | undefined,
 ): boolean {
-  return isPaymentWalletCredited(payload);
+  return isWalletCreditOk(creditOf(payload));
 }
 
 export function isPaymentWalletCredited(
   payload: Record<string, unknown> | null | undefined,
 ): boolean {
   if (!payload) return false;
-  const payment = payload.payment as Record<string, unknown> | undefined;
-  const session = payload.session as Record<string, unknown> | undefined;
-  const credit =
-    payload.wallet_credit ??
-    payment?.wallet_credit ??
-    session?.wallet_credit;
-  return isLedgerSettled(credit);
+  return isLedgerSettled(creditOf(payload));
 }

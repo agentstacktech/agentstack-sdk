@@ -25,6 +25,8 @@ sdk.platform.auth.useApiKey(process.env.AGENTSTACK_API_KEY!, Number(process.env.
 const projects = await sdk.platform.api.getProjects();
 ```
 
+Язык профиля на сервере не меняет часовой пояс или валюту. Турецкий можно сохранить через `await sdk.platform.auth.setSettingsValue('locale', 'tr')`; сервер также принимает `tr-TR` и сохраняет нормализованный короткий код `tr`.
+
 **Скрипт агента (~15 строк):**
 
 ```typescript

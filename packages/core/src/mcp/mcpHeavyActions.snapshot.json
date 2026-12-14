@@ -13,6 +13,7 @@
   "cpu_heavy_actions": [
     "a2a.fetch_card",
     "a2a.send",
+    "admin.database.integrity_8dna",
     "agents.graph_health",
     "agents.plan_apply_proposal",
     "agents.plan_execute",
@@ -21,6 +22,7 @@
     "agents.plan_recovery_scan",
     "context.get",
     "diagnostics.consistency.scan",
+    "diagnostics.report_attach",
     "generation.diff",
     "generation.diff_vs_prod",
     "generation.gates",

@@ -35,3 +35,16 @@ export function nextCheckoutUiState(
 export function shouldPollCheckout(current: CheckoutUiState): boolean {
   return current === 'awaiting_payment' || current === 'confirming';
 }
+
+/** Server statuses that are not a receipt yet. `fulfilling` stays open until wallet credit lands. */
+const OPEN_CHECKOUT_STATUSES = new Set([
+  'created',
+  'awaiting_payment',
+  'confirming',
+  'fulfilling',
+  'completed',
+]);
+
+export function checkoutSessionStillOpen(status: string): boolean {
+  return OPEN_CHECKOUT_STATUSES.has(status);
+}

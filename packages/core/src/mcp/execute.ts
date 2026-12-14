@@ -11,6 +11,7 @@ import { parseMcpExecuteUiOutcome } from './parseMcpExecuteUiOutcome';
 import { MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS } from './budgets';
 import { timeoutMsForMcpStep } from './mcpHeavyActions';
 import { MCP_WORK_GRAPH_HOIST_KEYS, normalizeMcpWorkGraphPayload } from './workGraphHoist';
+import { coalesceDuplicatePlanGetInBatch } from '../protocol/mcpBatchPlanGetCoalesce';
 
 export interface McpStep {
   action: string;
@@ -519,12 +520,17 @@ export async function mcpExecute(
     effectiveOpts.mcpTool === 'agentstack.read' ? 'agentstack.read' : 'agentstack.execute';
   const readGuard =
     mcpTool === 'agentstack.read' ? ({ _mcp_read_tool: true as const } as const) : {};
+  const mappedSteps = steps.map((s, i) => ({
+    id: s.id ?? `step_${i}`,
+    action: s.action,
+    params: s.params ?? {},
+  }));
+  const { batch: coalescedBatch } = coalesceDuplicatePlanGetInBatch({
+    context,
+    steps: mappedSteps,
+  });
   const argumentsBody = {
-    steps: steps.map((s, i) => ({
-      id: s.id ?? `step_${i}`,
-      action: s.action,
-      params: s.params ?? {},
-    })),
+    steps: coalescedBatch.steps,
     context,
     options: {
       stopOnError: effectiveOpts.stopOnError !== false,

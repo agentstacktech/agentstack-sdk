@@ -1,4 +1,5 @@
 import type { HTTPClient } from '../../client/http-client';
+import { isLedgerSettled, isWalletCreditOk } from '../settlement/walletCredit';
 
 export type SoftCurrencyIapPollRow = {
   wallet_credit?: string;
@@ -8,6 +9,8 @@ export type SoftCurrencyIapPollRow = {
 export type PollSoftCurrencyIapOptions = {
   intervalMs?: number;
   timeoutMs?: number;
+  /** `landed` requires wallet money. `settled` accepts grant_only (tenant IAP). */
+  until?: 'landed' | 'settled';
 };
 
 function sleep(ms: number): Promise<void> {
@@ -26,7 +29,10 @@ export async function pollSoftCurrencyIap(
   while (Date.now() < deadline) {
     const row = await poll();
     const grant = row.soft_currency_grant;
-    if (row.wallet_credit === 'ok' && grant && String(grant.status ?? '') === 'ok') {
+    const settled = options?.until === 'settled'
+      ? isLedgerSettled(row.wallet_credit)
+      : isWalletCreditOk(row.wallet_credit) && grant && String(grant.status ?? '') === 'ok';
+    if (settled) {
       return row;
     }
     const wait = backoff[Math.min(attempt, backoff.length - 1)];
