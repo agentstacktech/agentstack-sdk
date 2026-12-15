@@ -746,10 +746,13 @@ export class AgentIntegrations {
   }
 
   contentItemList(projectId: number, params?: { limit?: number; offset?: number }) {
-    return this.client.get<{ project_id: number; items: unknown[] }>(
-      `/projects/${projectId}/content/items`,
-      { params },
-    );
+    return this.client.get<{
+      project_id: number;
+      items: unknown[];
+      live_channels?: string[];
+      channel_limits?: Record<string, number>;
+      require_approval?: boolean;
+    }>(`/projects/${projectId}/content/items`, { params });
   }
 
   contentItemGet(projectId: number, itemId: string) {
@@ -781,6 +784,28 @@ export class AgentIntegrations {
   ) {
     return this.client.patch<Record<string, unknown>>(
       `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}`,
+      body,
+    );
+  }
+
+  contentItemSchedule(
+    projectId: number,
+    itemId: string,
+    body: { rev: number; target_index: number; publish_at: string },
+  ) {
+    return this.client.post<Record<string, unknown>>(
+      `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}/schedule`,
+      body,
+    );
+  }
+
+  contentItemCancel(
+    projectId: number,
+    itemId: string,
+    body: { rev: number; target_index: number },
+  ) {
+    return this.client.post<Record<string, unknown>>(
+      `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}/cancel`,
       body,
     );
   }
