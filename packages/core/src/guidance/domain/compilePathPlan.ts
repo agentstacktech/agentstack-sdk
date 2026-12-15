@@ -136,7 +136,12 @@ export function compilePathPlan(
   for (const id of execIds) {
     const node = playbook.nodes[id];
     if (!node) continue;
-    if (node.kind === 'task' || node.kind === 'capability' || node.kind === 'verify') {
+    if (
+      node.kind === 'task' ||
+      node.kind === 'capability' ||
+      node.kind === 'verify' ||
+      node.kind === 'action'
+    ) {
       appendExec(node, node.kind === 'verify' ? 'verify' : 'execute');
     } else if (node.kind === 'recipe') {
       appendExec(node, 'execute');
