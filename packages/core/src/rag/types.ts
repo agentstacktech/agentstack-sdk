@@ -53,6 +53,12 @@ export type RagCollection = {
   stats?: RagCollectionStats;
   storage_ref?: RagStorageRef;
   created_at?: string;
+  /** Manifest lifecycle (creating | ready | deleting | failed). */
+  lifecycle_state?: string;
+  /** List/get wire state after stuck-creating reconcile (creating | failed | deleting | ready). */
+  lifecycle_wire_state?: string;
+  error_code?: string;
+  retryable?: boolean;
 };
 
 export type RagCellManifest = {

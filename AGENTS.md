@@ -45,6 +45,8 @@ const sdk = new AgentStackSDK({
 sdk.platform.auth.useApiKey(apiKey, projectId);
 const matrix = sdk.getCapabilityMatrix();
 console.log('caps', matrix.platform?.length);
+// Hosted cookie / Work Graph long polls (PE-P1-10): pass timeoutMs ≥ MCP_CLIENT_HEAVY_SYNC_TIMEOUT_MS (195s).
+// Or: resolveMcpSyncBatchClientTimeoutMs(catalogBudget) after auth.get_profile / actions summary.
 const discovery = await mcpExecute(
   [{ action: 'discovery.list', params: {} }],
   { token: apiKey, projectId, mcpUrl: resolveMcpUrl('https://agentstack.tech/api') },

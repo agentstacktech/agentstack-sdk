@@ -570,6 +570,7 @@ export type {
   SocialFriendRequestInRow,
   SocialFriendRequestOutRow,
 } from './modules/AgentSocial';
+export type { MessengerOutboxEntry } from './types/MessengerOutboxEntry';
 
 /** Messenger channel facade (widgets / third-party clients). */
 export {

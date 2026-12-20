@@ -12,11 +12,12 @@ const OPERATOR_PREFIXES: string[] = ["social.admin.","rest.admin.","agentnet.adm
 
 const OPERATOR_ACTIONS = new Set<string>(["integrations.get_platform_diagnostics","scheduler.get_all_db_tasks"]);
 
-const SUMMARY_OPERATOR_TOKENS: string[] = ["ecosystem owner","platform admin","operator:"];
+const SUMMARY_OPERATOR_TOKENS: string[] = ["ecosystem owner","platform admin","operator:","(admin)"];
 
 const SUMMARY_OPERATOR_PREFIX = "ops:";
 
 const FORBIDDEN_DESCRIPTION_PATTERNS = [
+  /\\(admin\\)/i,
   /platform_db_init/i,
   /platform_schema_migrations/i,
   /database_migrations/i,

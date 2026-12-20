@@ -1,6 +1,6 @@
 /**
- * Client-side dedupe for repeated agents.plan_get in one execute batch (W2.6 / log 094533).
- * Server coalesces too; avoids shipping duplicate plan_get steps from SDK batches.
+ * Conservative coalescing helper for anonymous adjacent agents.plan_get rows.
+ * Named rows remain distinct so step IDs, receipts, dependencies, and references survive.
  */
 
 export type McpBatchStep = {
@@ -8,6 +8,9 @@ export type McpBatchStep = {
   params?: Record<string, unknown>;
   id?: string;
   dependsOn?: string[];
+  depends_on?: string[];
+  condition?: unknown;
+  if?: unknown;
 };
 
 export type McpBatchPayload = {
@@ -16,19 +19,30 @@ export type McpBatchPayload = {
   options?: Record<string, unknown>;
 };
 
-function planGetFingerprint(params: Record<string, unknown> | undefined): string {
-  if (!params || typeof params !== 'object') return '';
-  return JSON.stringify({
-    project_id: params.project_id ?? '',
-    detail: params.detail ?? 'compact',
-    home: params.home ?? 'project',
-    env_uuid: params.env_uuid ?? params.generation_env_uuid ?? '',
-    node_id: params.node_id ?? '',
-    page_id: params.page_id ?? '',
-    limit: params.limit ?? '',
-    projection: params.projection ?? '',
-    public_summary: params.public_summary ?? false,
-  });
+function containsStepReference(
+  value: unknown,
+  seen = new Set<object>(),
+): boolean {
+  if (!value || typeof value !== 'object') return false;
+  if (seen.has(value)) return false;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.some((item) => containsStepReference(item, seen));
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.from === 'string' && record.from.trim()) return true;
+  return Object.values(record).some((item) => containsStepReference(item, seen));
+}
+
+function planGetFingerprint(params: Record<string, unknown> | undefined): string | null {
+  try {
+    // Full params are part of read identity. A missing field may select a different
+    // projection (max_depth, archive paging, filters, expand panels, etc.).
+    return JSON.stringify(params ?? {});
+  } catch {
+    // Non-JSON payloads are not candidates for coalescing.
+    return null;
+  }
 }
 
 export function coalesceDuplicatePlanGetInBatch(batch: McpBatchPayload): {
@@ -39,40 +53,59 @@ export function coalesceDuplicatePlanGetInBatch(batch: McpBatchPayload): {
   if (!Array.isArray(steps) || steps.length < 2) {
     return { batch, dropped: 0 };
   }
-
-  const keepIndex = new Map<string, number>();
-  const dropIndices = new Set<number>();
-  const idMap = new Map<string, string>();
-
-  for (let i = 0; i < steps.length; i += 1) {
-    const step = steps[i];
-    if (step?.action !== 'agents.plan_get') continue;
-    const fp = planGetFingerprint(step.params);
-    if (!fp) continue;
-    const prev = keepIndex.get(fp);
-    if (prev !== undefined) {
-      dropIndices.add(i);
-      if (step.id && steps[prev]?.id) {
-        idMap.set(String(step.id), String(steps[prev].id));
-      }
-      continue;
-    }
-    keepIndex.set(fp, i);
+  // Dropping a row renumbers implicit step_N IDs. Keep the full batch whenever
+  // any dependency, condition, or {from: "stepId.path"} reference could bind to
+  // a particular row, even when the plan_get rows themselves are anonymous.
+  if (
+    steps.some(
+      (step) =>
+        step?.dependsOn !== undefined ||
+        step?.depends_on !== undefined ||
+        step?.condition !== undefined ||
+        step?.if !== undefined ||
+        containsStepReference(step?.params),
+    ) ||
+    containsStepReference(batch.context) ||
+    containsStepReference(batch.options)
+  ) {
+    return { batch, dropped: 0 };
   }
 
-  if (dropIndices.size === 0) return { batch, dropped: 0 };
+  const nextSteps: McpBatchStep[] = [];
+  let previousAnonymousFingerprint: string | null = null;
+  let dropped = 0;
 
-  const nextSteps = steps
-    .filter((_, i) => !dropIndices.has(i))
-    .map((step) => {
-      if (!Array.isArray(step.dependsOn) || !step.dependsOn.length) return step;
-      return {
-        ...step,
-        dependsOn: step.dependsOn.map((id) => idMap.get(String(id)) || id),
-      };
-    });
+  for (const step of steps) {
+    if (step?.action !== 'agents.plan_get') {
+      nextSteps.push(step);
+      previousAnonymousFingerprint = null;
+      continue;
+    }
+
+    // Named rows are logical steps: callers can read each result, depend on its ID,
+    // or use it as a {from: "stepId.path"} source. Keep every such ID intact.
+    const hasExplicitId = step.id !== undefined;
+    const hasDependencyMetadata =
+      step.dependsOn !== undefined || step.depends_on !== undefined;
+    const hasCondition = step.condition !== undefined || step.if !== undefined;
+    if (hasExplicitId || hasDependencyMetadata || hasCondition) {
+      nextSteps.push(step);
+      previousAnonymousFingerprint = null;
+      continue;
+    }
+
+    const fingerprint = planGetFingerprint(step.params);
+    if (fingerprint !== null && fingerprint === previousAnonymousFingerprint) {
+      dropped += 1;
+      continue;
+    }
+    nextSteps.push(step);
+    previousAnonymousFingerprint = fingerprint;
+  }
+
+  if (dropped === 0) return { batch, dropped: 0 };
   return {
     batch: { ...batch, steps: nextSteps },
-    dropped: dropIndices.size,
+    dropped,
   };
 }

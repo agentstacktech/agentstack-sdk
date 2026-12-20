@@ -11,12 +11,52 @@ import { parseMcpExecuteUiOutcome } from './parseMcpExecuteUiOutcome';
 import { MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS } from './budgets';
 import { timeoutMsForMcpStep } from './mcpHeavyActions';
 import { MCP_WORK_GRAPH_HOIST_KEYS, normalizeMcpWorkGraphPayload } from './workGraphHoist';
-import { coalesceDuplicatePlanGetInBatch } from '../protocol/mcpBatchPlanGetCoalesce';
+
+export type McpStepConditionValue =
+  | string
+  | number
+  | boolean
+  | null
+  | { from: string; transform?: unknown[] }
+  | McpStepConditionValue[]
+  | Record<string, unknown>;
+
+export type McpStepCondition =
+  | boolean
+  | { equals: [McpStepConditionValue, McpStepConditionValue] }
+  | { not_equals: [McpStepConditionValue, McpStepConditionValue] }
+  | { greater_than: [McpStepConditionValue, McpStepConditionValue] }
+  | { less_than: [McpStepConditionValue, McpStepConditionValue] }
+  | { and: McpStepCondition[] }
+  | { or: McpStepCondition[] }
+  | { exists: McpStepConditionValue }
+  | {
+      from: string;
+      op:
+        | 'equals'
+        | 'eq'
+        | '=='
+        | 'not_equals'
+        | 'neq'
+        | '!='
+        | 'greater_than'
+        | 'gt'
+        | '>'
+        | 'less_than'
+        | 'lt'
+        | '<'
+        | 'exists';
+      value?: McpStepConditionValue;
+    };
 
 export interface McpStep {
   action: string;
   params?: Record<string, unknown>;
   id?: string;
+  /** Explicit batch dependency edge; the server preserves the referenced step ID. */
+  dependsOn?: string[];
+  /** Server JSON condition, serialized to the batch wire field `if`. */
+  condition?: McpStepCondition;
 }
 
 export interface McpExecuteOptions {
@@ -397,15 +437,49 @@ const MCP_TRANSPORT_SHED_TOKENS = [
   'admission_shed',
   'session_resolve_busy',
 ] as const;
+const MCP_TRANSPORT_SHED_TOKEN_SET = new Set<string>(MCP_TRANSPORT_SHED_TOKENS);
+
+function isMcpTransportShedToken(value: unknown): boolean {
+  return typeof value === 'string' && MCP_TRANSPORT_SHED_TOKEN_SET.has(value.trim().toLowerCase());
+}
+
+function mcpErrorRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function mcpJsonRpcError(payload: unknown): Record<string, unknown> | null {
+  const root = mcpErrorRecord(payload);
+  if (root?.jsonrpc !== '2.0' || root.result !== undefined) return null;
+  const error = mcpErrorRecord(root.error);
+  return typeof error?.code === 'number' && typeof error.message === 'string'
+    ? error
+    : null;
+}
 
 function isServerBusy(payload: unknown, status?: number): boolean {
   if (status === 503 || status === 429) return true;
-  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-    const err = (payload as { error?: { data?: { retryable?: boolean } } }).error;
-    if (err?.data?.retryable === true) return true;
+  const root = mcpErrorRecord(payload);
+  if (!root || root.result !== undefined) return false;
+  const errorValue = root.error;
+  if (isMcpTransportShedToken(errorValue)) {
+    return true;
   }
-  const text = JSON.stringify(payload ?? {}).toLowerCase();
-  return MCP_TRANSPORT_SHED_TOKENS.some((token) => text.includes(token));
+  const error = mcpErrorRecord(errorValue);
+  if (!error) return false;
+  const data = mcpErrorRecord(error.data);
+  return (
+    isMcpTransportShedToken(root.code) ||
+    isMcpTransportShedToken(error.code) ||
+    isMcpTransportShedToken(error.error_code) ||
+    isMcpTransportShedToken(error.reason) ||
+    isMcpTransportShedToken(error.message) ||
+    isMcpTransportShedToken(data?.code) ||
+    isMcpTransportShedToken(data?.error_code) ||
+    isMcpTransportShedToken(data?.error) ||
+    isMcpTransportShedToken(data?.reason)
+  );
 }
 
 /** HTTP admission / load-shed — safe to retry (work not committed). Mirrors plugin mcpTransportPolicy. */
@@ -478,6 +552,19 @@ async function sleep(ms: number, signal?: AbortSignal): Promise<boolean> {
   });
 }
 
+type McpDeadlineSleepResult = 'completed' | 'aborted' | 'deadline';
+
+async function sleepWithinMcpDeadline(
+  ms: number,
+  deadlineAt: number,
+  signal?: AbortSignal,
+): Promise<McpDeadlineSleepResult> {
+  const remainingMs = deadlineAt - Date.now();
+  if (remainingMs <= 0) return 'deadline';
+  if (!(await sleep(Math.min(Math.max(0, ms), remainingMs), signal))) return 'aborted';
+  return Date.now() >= deadlineAt ? 'deadline' : 'completed';
+}
+
 function abortedExecuteResult(
   outcomeUnknown: boolean,
   raw: unknown,
@@ -494,6 +581,28 @@ function abortedExecuteResult(
     error_code: error,
     aborted: true,
     outcome_unknown: outcomeUnknown,
+    ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+  };
+}
+
+function timedOutExecuteResult(
+  outcomeUnknown: boolean,
+  status?: number,
+  idempotencyKey?: string,
+): McpExecuteResult {
+  const error = outcomeUnknown ? 'mcp_execute_outcome_unknown' : 'mcp_execute_timeout';
+  return {
+    ok: false,
+    results: [],
+    raw: {
+      error,
+      timed_out: true,
+      ...(outcomeUnknown ? { outcome_unknown: true } : {}),
+    },
+    status,
+    error,
+    error_code: error,
+    ...(outcomeUnknown ? { outcome_unknown: true } : {}),
     ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
   };
 }
@@ -524,13 +633,11 @@ export async function mcpExecute(
     id: s.id ?? `step_${i}`,
     action: s.action,
     params: s.params ?? {},
+    ...(s.dependsOn !== undefined ? { dependsOn: s.dependsOn } : {}),
+    ...(s.condition !== undefined ? { if: s.condition } : {}),
   }));
-  const { batch: coalescedBatch } = coalesceDuplicatePlanGetInBatch({
-    context,
-    steps: mappedSteps,
-  });
   const argumentsBody = {
-    steps: coalescedBatch.steps,
+    steps: mappedSteps,
     context,
     options: {
       stopOnError: effectiveOpts.stopOnError !== false,
@@ -579,12 +686,21 @@ export async function mcpExecute(
   // can be enqueued again with the same key, so a lost response is never safe
   // to replay for writes, even when the caller supplied an idempotency key.
   const ambiguousRetrySafe = mcpTool === 'agentstack.read';
+  const deadlineAt = Date.now() + Math.max(0, requestTimeoutMs);
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     if (opts.signal?.aborted) {
       return abortedExecuteResult(
         outcomeUnknown,
         lastRaw,
+        lastStatus,
+        stableIdempotencyKey,
+      );
+    }
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs <= 0) {
+      return timedOutExecuteResult(
+        outcomeUnknown,
         lastStatus,
         stableIdempotencyKey,
       );
@@ -597,7 +713,7 @@ export async function mcpExecute(
       opts.signal?.addEventListener('abort', abortFromCaller, { once: true });
     }
     const timer = controller
-      ? setTimeout(() => controller.abort(), requestTimeoutMs)
+      ? setTimeout(() => controller.abort(), remainingMs)
       : null;
     let requestDispatched = false;
     try {
@@ -639,6 +755,13 @@ export async function mcpExecute(
         responseParseFailed = true;
         return {};
       });
+      if (Date.now() >= deadlineAt) {
+        return timedOutExecuteResult(
+          outcomeUnknown || (requestDispatched && !ambiguousRetrySafe),
+          lastStatus,
+          stableIdempotencyKey,
+        );
+      }
       if (responseParseFailed && mcpTool !== 'agentstack.read') {
         const raw = {
           error: 'mcp_execute_response_unreadable',
@@ -658,13 +781,17 @@ export async function mcpExecute(
       }
       if (responseParseFailed) {
         if (attempt < maxAttempts - 1) {
-          if (!(await sleep(delayMs, opts.signal))) {
+          const sleepResult = await sleepWithinMcpDeadline(delayMs, deadlineAt, opts.signal);
+          if (sleepResult === 'aborted') {
             return abortedExecuteResult(
               false,
               lastRaw,
               lastStatus,
               stableIdempotencyKey,
             );
+          }
+          if (sleepResult === 'deadline') {
+            return timedOutExecuteResult(false, lastStatus, stableIdempotencyKey);
           }
           delayMs = Math.min(delayMs * 2, 30_000);
           continue;
@@ -709,7 +836,8 @@ export async function mcpExecute(
           };
         }
         const waitMs = mcpExecuteRetryDelayMs(res, attempt, delayMs);
-        if (!(await sleep(waitMs, opts.signal))) {
+        const sleepResult = await sleepWithinMcpDeadline(waitMs, deadlineAt, opts.signal);
+        if (sleepResult === 'aborted') {
           return abortedExecuteResult(
             outcomeUnknown,
             lastRaw,
@@ -717,8 +845,26 @@ export async function mcpExecute(
             stableIdempotencyKey,
           );
         }
+        if (sleepResult === 'deadline') {
+          return timedOutExecuteResult(outcomeUnknown, lastStatus, stableIdempotencyKey);
+        }
         delayMs = Math.min(delayMs * 2, 30_000);
         continue;
+      }
+      const jsonRpcError = mcpJsonRpcError(lastRaw);
+      if (jsonRpcError) {
+        const data = mcpErrorRecord(jsonRpcError.data);
+        const errorCode = [data?.error_code, data?.code]
+          .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
+          ?? 'mcp_jsonrpc_error';
+        return {
+          ok: false,
+          results: [],
+          raw: lastRaw,
+          status: res.status,
+          error: asErrorText(jsonRpcError.message) || errorCode,
+          error_code: errorCode,
+        };
       }
       const results = extractResults(lastRaw);
       const batchMeta = extractBatchMeta(lastRaw);
@@ -745,6 +891,13 @@ export async function mcpExecute(
         return abortedExecuteResult(
           outcomeUnknown || (requestDispatched && mcpTool !== 'agentstack.read'),
           lastRaw,
+          lastStatus,
+          stableIdempotencyKey,
+        );
+      }
+      if (Date.now() >= deadlineAt) {
+        return timedOutExecuteResult(
+          outcomeUnknown || (requestDispatched && !ambiguousRetrySafe),
           lastStatus,
           stableIdempotencyKey,
         );
@@ -784,13 +937,17 @@ export async function mcpExecute(
             : { error_code: 'mcp_execute_failed' }),
         };
       }
-      if (!(await sleep(delayMs, opts.signal))) {
+      const sleepResult = await sleepWithinMcpDeadline(delayMs, deadlineAt, opts.signal);
+      if (sleepResult === 'aborted') {
         return abortedExecuteResult(
           outcomeUnknown,
           lastRaw,
           lastStatus,
           stableIdempotencyKey,
         );
+      }
+      if (sleepResult === 'deadline') {
+        return timedOutExecuteResult(outcomeUnknown, lastStatus, stableIdempotencyKey);
       }
       delayMs = Math.min(delayMs * 2, 30_000);
     } finally {

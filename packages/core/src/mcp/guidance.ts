@@ -267,7 +267,7 @@ export interface McpSessionSetupLadderPhase {
 
 /** Mandatory session order (auth → project → context → work). Parity with ``session_setup_ladder_steps``. */
 export function sessionSetupLadderPhases(): McpSessionSetupLadderPhase[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
     { phase: 1, id: 'authenticate', title: 'Authenticate' },
     { phase: 2, id: 'project', title: 'Select or create project', recipeId: 'mcp_session_setup' },
     { phase: 3, id: 'bind_context', title: 'Bind context.project_id' },
@@ -298,7 +298,7 @@ export interface McpClosedLoopLadderStep {
 
 /** Parity with onboarding bundle ``closed_loop_ladder``. */
 export function closedLoopLadderSteps(): McpClosedLoopLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            return [
     {
       step: 0,
       stepId: 'session',
@@ -333,7 +333,7 @@ export function closedLoopLadderSteps(): McpClosedLoopLadderStep[] {
       step: 5,
       stepId: 'claim_execute',
       label: 'Claim + execute',
-      detail: 'agents.plan_claim — CAS revision; role_mismatch → handoff not retry loop → agents.plan_execute — only after claim; attach evidence for completion_predicates; ensure_agent create=false then create=true when provision_required (H5/H7)',
+      detail: 'agents.plan_claim — exclusive lease (parallel agents); CAS revision; skip when claim_allowed=false; role_mismatch → handoff not retry loop → agents.plan_execute — only after claim; attach evidence for completion_predicates; ensure_agent create=false then create=true when provision_required (H5/H7)',
     },
     {
       step: 6,
@@ -399,12 +399,15 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   node_not_found: "agents.plan_get include_claimable=true — node_id absent from graph slice",
   node_not_eligible: "agents.plan_get on the same home — node failed evaluate_work_eligibility; agents.work_next handoff=true and follow recovery.next_actions",
   plan_claim_owner_conflict: "agents.work_next handoff=true — another operator holds the lease",
+  claim_unavailable: "can_claim is false and no other blocked_reason — full eligibility poll (include_execution_eligibility=true); do not plan_claim from rank_only",
+  execution_not_ready: "dependency or fleet not ready — read execution_ready vs dependency_ready; provision or wait; do not plan_claim until can_claim",
+  verification_pending: "status=verifying - the independent qa_engineer/verifier claims the node, reviews evidence, and completes verification with plan_execute; do not add a second specialist lease",
   role_mismatch: "work_next handoff=true node_id=… — do not retry same agent",
   specialization_mismatch: "work_next handoff=true — follow recovery.next_actions",
   capability_mismatch: "agents.ensure_agent create=false (H5) then create=true, or plan_propose mode=repair_plan",
   verification_failed: "agents.plan_recovery_scan → plan_propose mode=repair_plan",
   fully_provisionable: "ensure_agent create=false (H5) then create=true (preferred over create_from_template)",
-  generation_fork_required: "auto_generation_mode on — call generation.fork (or omit env_uuid for MCP auto-fork), then retry with env_uuid from receipt on home=project",
+  generation_fork_required: "auto_generation_mode on — retry the domain mutate with project_id only (server auto-forks); manual generation.fork with params.project_id is optional. After mutate read sandbox_landing.env_uuid for diff_vs_prod / promote.",
   work_next_hydrate_failed: "Work-graph hydrate failed — run agents.work_next with repair=true and detail=compact; on preflight failures narrow batch targets; on discovery failures narrow scope or defer hydrate.",
   supersede_in_progress: "agents.plan_get then wait/retry — in-progress node cannot be superseded without options.force_supersede_in_progress (retryable)",
   unknown_skill_id: "Fix node skill_ids to ecosystem catalog (agents.skills_list); use rag.retrieval / rag.ingest_acceptance — not MCP action names; re-run plan_propose after enrich",
@@ -429,7 +432,7 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   session_user_required: "Personal or session-scoped home needs a signed-in operator user_id in MCP context (or principal_user_id on the tool).",
   permission_denied: "Project RBAC denied — rbac.check_permission, confirm membership, or dev-operator persona for platform substrate tools.",
   plan_graph_private: "Orchestrator graph is private — sign in (user_id in MCP context) or set orchestrator public_read; project API keys must include created_by user.",
-  not_authenticated: "MCP is required. This channel has no operator session — paste links for the user: https://agentstack.tech/mcp/connect (Connect + Reload) or https://agentstack.tech/activate (Device Code). Run node provided_plugins/cursor-plugin/scripts/mcp-auth-start.mjs --device-code to start Device Code (opens browser). Confirm with mcp-execute.mjs auth.get_profile. Do not retry the unsigned plugin call and do not call mcp_auth.",
+  not_authenticated: "MCP is required. Authenticate the same surface you will use: plugin-agentstack-* requires user Connect in the Cursor MCP panel + Reload Window, then verify with auth.get_profile through the plugin. Device Code at https://agentstack.tech/activate only authenticates user-agentstack/mcp-execute.mjs, not plugin MCP. For CLI/hooks, run /agentstack-authorize or node provided_plugins/cursor-plugin/scripts/mcp-auth-start.mjs --device-code, then verify with mcp-execute.mjs auth.get_profile. If CLI works but plugin is unsigned, keep using the CLI bridge or Connect the plugin. Do not retry the unsigned plugin call or call mcp_auth.",
   dual_surface_unsigned_plugin: "mcp-execute Bearer is OK; plugin-agentstack-* needs Connect at https://agentstack.tech/mcp/connect — or keep mcp-execute for Work Graph.",
   relogin_required: "Session invalidated (deploy, eviction, or X-Session-Action: relogin_required) — re-authenticate: auth.get_profile or hosted remint; do not retry the same Bearer in a loop.",
   unauthorized: "Same as auth_required — OAuth Connect, Device Code, or Bearer from profile API key; then agentstack_session_setup and context.project_id.",
@@ -447,7 +450,6 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   already_claimed: "agents.work_next — check in_progress lease (H11); handoff if wrong agent; plan_reclaim_stale if stale",
   not_executable: "kind note and catalog are memory, not work. Do not plan_claim them. Claim a task, step, or issue on the same home.",
   status_not_claimable: "agents.plan_get on the same home. Claim pending, ready, verifying (QA / verification lane — qa_engineer with can_verify), or in_progress when the lease expired.",
-  verification_pending: "status=verifying — agents.plan_claim with qa_engineer / verifier fleet (review evidence; independent reviewer policy still applies).",
   projection_empty_see_summary: "Unscoped plan_get detail=compact omits task rows by wire budget — read summary.counts_by_status or pass node_id + max_depth 1..2 for a subtree.",
   skill_mismatch: "agents.work_next handoff=true — skill_ids mismatch; follow recovery.next_actions",
   missing_capability: "agents.ensure_agent create=false (H5) then create=true, or plan_propose mode=repair_plan",
@@ -489,8 +491,8 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   waiting_for_approval: "Run status waiting_for_approval — agents.approve_run with approval_artifact_hash from run_detail.",
   energy_denied: "Insufficient builder_energy before agents.run — energy.get_balance then payments.create intent=energy_pack; follow packet.next_action.",
   agent_daily_cap: "Agent per_day_cap hit — patch AgentSpec.energy or wait for UTC day rollover.",
-  batch_project_scope_leak: "A failed MCP batch step with params.project_id does not retarget later steps — only auth.switch_project may promote batch context.project_id. Re-bind context.project_id before mutations if a step used a probe pid.",
-  workflow_scope_leak: "Batch step params.project_id disagrees with MCP context.project_id — fix the batch, not the work graph: ecosystem bus uses project_id=1 on bots.bus.* while context may be a tenant pin; StackScript/generation steps carry the subject tenant in params; omit duplicate project_id on global reads or align context via auth.switch_project. Run preflight.check — do not plan_heal_leaf or repair_plan for this error.",
+  batch_project_scope_leak: "A failed MCP batch step with params.project_id does not retarget later steps — rebuild later step scopes from the bound context and verify target membership before project writes. Use auth.switch_project only for an explicitly required handoff after target membership and live user-credential eligibility are confirmed; mutation_allowed=false alone is insufficient. For required_client_action=apply_bearer, supply a target-authorized bearer; a project-pinned key cannot be widened by auth.switch_project.",
+  workflow_scope_leak: "Batch step params.project_id disagrees with MCP context.project_id — fix the batch, not the work graph: ecosystem bus uses project_id=1 on bots.bus.* while context may be a tenant pin; StackScript/generation steps carry the subject tenant in params; omit duplicate project_id on global reads. Verify target membership before project writes. Use auth.switch_project only for an explicitly required handoff when the live user credential is eligible; mutation_allowed=false alone is insufficient. For required_client_action=apply_bearer, supply a target-authorized bearer; a project-pinned key cannot be widened by auth.switch_project. Run preflight.check — do not plan_heal_leaf or repair_plan for this error.",
   workflow_batch_bind_failed: "agents.reconcile_binding repair=true — guidance bind failed; check member row / session",
   workflow_batch_context_bind_failed: "agents.reconcile_binding repair=true — batch context bind failed",
   workflow_state_key_stamp_failed: "agents.reconcile_binding repair=true — workflow_state_key stamp failed",
@@ -511,6 +513,7 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   idle: "Orchestrator graph has no tasks yet (revision 0) — valid idle; seed with agents.plan_propose or agents.plan_patch before claim/execute.",
   needs_seed: "Graph revision > 0 but task list is empty — propose or patch a plan; do not run plan_recovery_scan against an intentionally empty graph.",
   fleet_skipped: "Fleet was not loaded for this work_next call (compact/rank-only path) — not the same as no_compatible_agent; load fleet or use full work_next when matching agents to tasks.",
+  mcp_sync_heavy_limit: "More than one heavy_llm or CPU-heavy MCP step in a single sync execute — run one heavy action per batch or set options.async=true and poll discovery.job_status. Do not stack diagnostics.report_attach, bots.bus.deliver, scheduler.list_tasks, or hosting.deploy_files.",
 } as const
 
 /** agents.work_next when_blocked trilingual — parity with work_graph_instruction_atoms */
@@ -564,6 +567,21 @@ export const WORK_GRAPH_WHEN_BLOCKED_LOCALES = {
     "en-US": "Fleet load skipped for this work_next request — rank-only or compact read; retry with include_execution_eligibility=true (loads fleet once) or claim=true; do not treat as no_compatible_agent until fleet is loaded.",
     "ru-RU": "Fleet не загружался для этого work_next — rank-only или compact read; повторите с include_execution_eligibility=true (один раз подгрузит fleet) или claim=true; не считайте no_compatible_agent, пока fleet не подгружен.",
     "pt-BR": "Fleet omitido neste work_next — rank-only ou leitura compact; repita com include_execution_eligibility=true (carrega fleet uma vez) ou claim=true; não trate como no_compatible_agent até carregar fleet.",
+  },
+  "claim_unavailable": {
+    "en-US": "can_claim is false with no other blocked_reason. Re-poll work_next with include_execution_eligibility=true. rank_only claim_allowed=false is not a lease.",
+    "ru-RU": "can_claim=false без другой причины. Повторите work_next с include_execution_eligibility=true. rank_only (claim_allowed=false) не резервирует узел.",
+    "pt-BR": "can_claim=false sem outro motivo. Repita work_next com include_execution_eligibility=true. rank_only (claim_allowed=false) não reserva o nó.",
+  },
+  "execution_not_ready": {
+    "en-US": "execution_ready is false. Read dependency_ready vs fleet; wait or ensure_agent. Do not plan_claim until can_claim.",
+    "ru-RU": "execution_ready=false. Смотрите dependency_ready и fleet; ждите или ensure_agent. Не делайте plan_claim, пока can_claim не true.",
+    "pt-BR": "execution_ready=false. Veja dependency_ready e fleet; espere ou ensure_agent. Não faça plan_claim até can_claim.",
+  },
+  "verification_pending": {
+    "en-US": "Node is verifying. plan_claim with qa_engineer or verifier, then plan_execute. Do not open a second specialist lease.",
+    "ru-RU": "Узел на verifying. plan_claim с qa_engineer или verifier, затем plan_execute. Не открывайте второй specialist lease.",
+    "pt-BR": "Nó em verifying. plan_claim com qa_engineer ou verifier, depois plan_execute. Não abra um segundo lease de specialist.",
   },
   "capability_mismatch": {
     "en-US": "Missing required_capabilities — agents.ensure_agent create=false (H5) then create=true, or plan_propose mode=repair_plan. Not handoff.",
@@ -820,7 +838,7 @@ export function httpBootstrapLadderSteps(apiBase = ''): McpHttpBootstrapLadderSt
 
 /** Parity with onboarding bundle ``discovery_ladder`` (relative paths). */
 export function discoveryLadderSteps(): McpDiscoveryLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                        return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
     {
       step: 0,
       label: 'Session probe',

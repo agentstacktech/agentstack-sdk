@@ -128,6 +128,7 @@ describe('mcpExecute server_busy retry', () => {
         mcpUrl: 'https://agentstack.tech/mcp',
         token: 'tok',
         projectId: 1,
+        mcpTool: 'agentstack.read',
         maxAttempts: 3,
       });
       expect(calls).toBe(2);
@@ -158,6 +159,84 @@ describe('mcpExecute server_busy retry', () => {
       globalThis.fetch = original;
     }
   });
+
+  it('does not replay execute on an ambiguous HTTP 200 retryable error', async () => {
+    let calls = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 2,
+          error: {
+            code: -32603,
+            message: 'database_pool_saturated',
+            data: {
+              code: 'dna_overloaded',
+              error: 'database_pool_saturated',
+              retryable: true,
+            },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const out = await mcpExecute([{ action: 'projects.create_project', params: {} }], {
+        mcpUrl: 'https://agentstack.tech/mcp',
+        token: 'tok',
+        projectId: 1,
+        maxAttempts: 3,
+      });
+      expect(calls).toBe(1);
+      expect(out.error_code).toBe('mcp_execute_outcome_unknown');
+      expect(out.outcome_unknown).toBe(true);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('keeps retryable domain conflicts distinct from transport failures', async () => {
+    let calls = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 2,
+          error: {
+            code: -32603,
+            message: 'Plan revision conflict; reread the current revision',
+            data: {
+              code: 'plan_revision_conflict',
+              retryable: true,
+              retry_strategy: 'reread_sha',
+            },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const out = await mcpExecute([{ action: 'agents.plan_patch', params: {} }], {
+        mcpUrl: 'https://agentstack.tech/mcp',
+        token: 'tok',
+        projectId: 1,
+        maxAttempts: 3,
+      });
+      expect(calls).toBe(1);
+      expect(out.ok).toBe(false);
+      expect(out.error_code).toBe('plan_revision_conflict');
+      expect(out.error).toContain('reread');
+      expect(out.outcome_unknown).toBeUndefined();
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
 });
 
 describe('mcp urls', () => {
@@ -172,6 +251,74 @@ describe('mcp urls', () => {
 });
 
 describe('mcpExecute', () => {
+  it('keeps successful action data containing a shed token as a success', async () => {
+    let calls = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(
+        JSON.stringify({
+          result: {
+            results: [
+              {
+                id: 'step_0',
+                ok: true,
+                result: { message: 'server_busy is only user content here' },
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const out = await mcpExecute([{ action: 'projects.create_project', params: {} }], {
+        mcpUrl: 'https://agentstack.tech/mcp',
+        token: 'tok',
+        projectId: 1,
+        maxAttempts: 4,
+      });
+      expect(calls).toBe(1);
+      expect(out.ok).toBe(true);
+      expect(out.error_code).toBeUndefined();
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it('bounds read retry-after by one total operation deadline', async () => {
+    jest.useFakeTimers();
+    let calls = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ error: { code: 'server_busy' } }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': '2' },
+      });
+    }) as typeof fetch;
+
+    try {
+      const outPromise = mcpExecute([{ action: 'discovery.list', params: {} }], {
+        mcpUrl: 'https://agentstack.tech/mcp',
+        token: 'tok',
+        projectId: 1,
+        mcpTool: 'agentstack.read',
+        timeoutMs: 50,
+        maxAttempts: 4,
+      });
+      await jest.advanceTimersByTimeAsync(5000);
+      const out = await outPromise;
+      expect(calls).toBe(1);
+      expect(out.error_code).toBe('mcp_execute_timeout');
+      expect(out.outcome_unknown).toBeUndefined();
+    } finally {
+      globalThis.fetch = original;
+      jest.useRealTimers();
+    }
+  });
+
   it('agentstack.read sets _mcp_read_tool and tools/call name', async () => {
     const calls: unknown[] = [];
     const original = globalThis.fetch;

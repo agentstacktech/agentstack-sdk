@@ -1,3 +1,4 @@
+export * from './catalog/guidanceCatalogIndex';
 export * from './types/pathStepStatus';
 export * from './types/pathStepHelp';
 export * from './types/playbookTypes';

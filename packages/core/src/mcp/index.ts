@@ -37,6 +37,8 @@ export {
   WORK_GRAPH_BLOCK_RESULT_KINDS,
   type GoalVerificationWire,
   type McpStep,
+  type McpStepCondition,
+  type McpStepConditionValue,
   type McpExecuteOptions,
   type McpExecuteResult,
   type McpStepResult,
