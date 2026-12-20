@@ -1190,6 +1190,8 @@ export class AgentsFleet {
       observed?: Record<string, unknown>;
       /** Attach sandbox generation_pending summary (promote/diff ladder). */
       include_generation_pending?: boolean;
+      /** Fleet + execution eligibility rollup (MCP parity; prefer over ``detail: full`` for polls). */
+      include_execution_eligibility?: boolean;
     },
     options?: { signal?: AbortSignal },
   ): Promise<import('../agents/planGraph').WorkNextPacket> {
@@ -1204,7 +1206,15 @@ export class AgentsFleet {
       (params.observed &&
         typeof params.observed === 'object' &&
         Object.keys(params.observed).length > 0);
-    if (restHome && !claim && !hasIngress) {
+    /** REST GET is compact loop default; eligibility panels need MCP parity fields. */
+    const expand = params.expand;
+    const hasExpandPanels =
+      expand != null &&
+      (Array.isArray(expand) ? expand.length > 0 : String(expand).trim().length > 0);
+    const preferMcpWorkNext =
+      params.include_execution_eligibility === true ||
+      (params.detail === 'full' && hasExpandPanels);
+    if (restHome && !claim && !hasIngress && !preferMcpWorkNext) {
       const query: Record<string, string | string[]> = { ...scope };
       if (params.goal_id) query.goal_id = String(params.goal_id);
       if (params.agent_id) query.agent_id = String(params.agent_id);
@@ -1220,6 +1230,12 @@ export class AgentsFleet {
       if (params.blocked_cursor) query.blocked_cursor = String(params.blocked_cursor);
       if (params.blocked_limit != null) {
         query.blocked_limit = String(params.blocked_limit);
+      }
+      if (params.include_execution_eligibility) {
+        query.include_execution_eligibility = 'true';
+      }
+      if (params.include_generation_pending) {
+        query.include_generation_pending = 'true';
       }
       if (params.workflow_run_id) {
         query.workflow_run_id = String(params.workflow_run_id);

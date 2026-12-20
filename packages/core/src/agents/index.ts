@@ -21,6 +21,8 @@ export {
   isPlanCompletionGates,
   isPlanGraphChildrenExceeded,
   isPlanWipFull,
+  isPlanClaimOwnerConflict,
+  leaseHolderFromPlanError,
 } from './planGraphErrors';
 export { a2aAgentCardUrl, a2aSendMessage, a2aTaskHandoff, type A2aSendOpts } from './a2a';
 export {

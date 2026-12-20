@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 export const crmContactSchema = z
   .object({
-    id: z.string(),
+    id: z.coerce.string(),
     display_name: z.string().optional(),
     emails: z.array(z.string()).optional(),
     phones: z.array(z.string()).optional(),

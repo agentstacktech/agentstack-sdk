@@ -708,8 +708,19 @@ export class AgentIntegrations {
     connectionId: string,
     body: {
       op?: "create" | "thread" | "delete" | "draft_upsert" | "cancel";
-      provider?: "x";
+      provider?:
+        | "x"
+        | "telegram"
+        | "slack"
+        | "discord"
+        | "instagram_feed"
+        | "facebook_page"
+        | "linkedin"
+        | "vk"
+        | "youtube"
+        | "tiktok";
       text?: string;
+      publish_at?: string;
       parts?: string[];
       media_file_ids?: string[];
       reply_to?: string;
@@ -730,6 +741,72 @@ export class AgentIntegrations {
       deduped?: boolean;
       deleted?: boolean;
       provider_media_ids?: string[];
+      content_item_id?: string;
     }>(`/integrations/connections/${encodeURIComponent(connectionId)}/social-post`, body);
+  }
+
+  contentItemList(projectId: number, params?: { limit?: number; offset?: number }) {
+    return this.client.get<{
+      project_id: number;
+      items: unknown[];
+      live_channels?: string[];
+      channel_limits?: Record<string, number>;
+      require_approval?: boolean;
+    }>(`/projects/${projectId}/content/items`, { params });
+  }
+
+  contentItemGet(projectId: number, itemId: string) {
+    return this.client.get<Record<string, unknown>>(
+      `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}`,
+    );
+  }
+
+  contentItemUpsert(
+    projectId: number,
+    body: {
+      title?: string;
+      body: string;
+      publish_at?: string;
+      targets?: Record<string, unknown>[];
+      media_file_ids?: string[];
+    },
+  ) {
+    return this.client.post<Record<string, unknown>>(
+      `/projects/${projectId}/content/items`,
+      body,
+    );
+  }
+
+  contentItemPatch(
+    projectId: number,
+    itemId: string,
+    body: { rev: number; patch: Record<string, unknown> },
+  ) {
+    return this.client.patch<Record<string, unknown>>(
+      `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}`,
+      body,
+    );
+  }
+
+  contentItemSchedule(
+    projectId: number,
+    itemId: string,
+    body: { rev: number; target_index: number; publish_at: string },
+  ) {
+    return this.client.post<Record<string, unknown>>(
+      `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}/schedule`,
+      body,
+    );
+  }
+
+  contentItemCancel(
+    projectId: number,
+    itemId: string,
+    body: { rev: number; target_index: number },
+  ) {
+    return this.client.post<Record<string, unknown>>(
+      `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}/cancel`,
+      body,
+    );
   }
 }

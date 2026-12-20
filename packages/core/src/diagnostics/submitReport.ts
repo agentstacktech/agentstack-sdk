@@ -3,12 +3,16 @@ import type { AgentStackSDK } from '../sdk';
 export type ReportPrefill = {
   summary: string;
   severity: 's0' | 's1' | 's2' | 's3';
-  category: string;
+  category?: string;
+  locus?: 'server' | 'client' | 'gene';
+  gene_tag?: string;
   detail?: string;
   project_id?: number;
   context?: Record<string, unknown>;
   links?: Record<string, unknown>;
   idempotency_key?: string;
+  /** Platform substrate ticket on project 1. */
+  ecosystem?: boolean;
 };
 
 export async function submitReport(
@@ -19,8 +23,10 @@ export async function submitReport(
     throw new Error('submitReport requires sdk.mcp');
   }
   const projectId = prefill.project_id ?? client.getProjectId() ?? 1;
+  const { ecosystem, ...params } = prefill;
+  const action = ecosystem ? 'diagnostics.report_ecosystem' : 'diagnostics.report';
   const batch = await client.mcp.execute(
-    [{ action: 'diagnostics.report', params: { ...prefill } }],
+    [{ action, params }],
     {
       projectId: Number(projectId),
       stopOnError: true,

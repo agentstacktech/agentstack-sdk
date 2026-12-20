@@ -1,6 +1,6 @@
 # SDK i18n doc registry (auto-generated)
 
-Generated: 2026-09-08T21:36:43.744Z · `npm run generate:docs-i18n`
+Generated: 2026-12-12T15:08:47.134Z · `npm run generate:docs-i18n`
 
 | EN | RU | Role | Lines EN/RU | Ratio | Status |
 |----|-----|------|-------------|-------|--------|
@@ -11,10 +11,10 @@ Generated: 2026-09-08T21:36:43.744Z · `npm run generate:docs-i18n`
 | `docs/README.md` | `docs/README_ru.md` | paired | 54/51 | 1.06 | balanced |
 | `docs/SDK_INTEGRATION_FLOWS.md` | `docs/SDK_INTEGRATION_FLOWS_ru.md` | paired | 234/186 | 1.26 | balanced |
 | `docs/quick-start.md` | `docs/quick-start_ru.md` | paired | 40/42 | 0.95 | balanced |
-| `docs/INTEGRATOR_SCOPE.md` | `docs/INTEGRATOR_SCOPE_ru.md` | paired | 95/94 | 1.01 | balanced |
-| `docs/PROJECT_CONTEXT.md` | `docs/PROJECT_CONTEXT_ru.md` | paired | 93/84 | 1.11 | balanced |
+| `docs/INTEGRATOR_SCOPE.md` | `docs/INTEGRATOR_SCOPE_ru.md` | paired | 97/94 | 1.03 | balanced |
+| `docs/PROJECT_CONTEXT.md` | `docs/PROJECT_CONTEXT_ru.md` | paired | 94/84 | 1.12 | balanced |
 | `docs/SUBMODULE_CONSUMER.md` | `docs/SUBMODULE_CONSUMER_ru.md` | paired | 34/34 | 1 | balanced |
-| `AGENTS.md` | `AGENTS_ru.md` | paired | 138/110 | 1.25 | balanced |
+| `AGENTS.md` | `AGENTS_ru.md` | paired | 151/112 | 1.35 | balanced |
 | `docs/AI_INTEGRATOR_GUIDE.md` | `docs/AI_INTEGRATOR_GUIDE_ru.md` | paired | 104/105 | 0.99 | balanced |
 | `docs/AI_APPLICATION_FACTORY.md` | `docs/AI_APPLICATION_FACTORY_ru.md` | paired | 105/103 | 1.02 | balanced |
 | `docs/AI_ERROR_ACTION_MATRIX.md` | `docs/AI_ERROR_ACTION_MATRIX_ru.md` | paired | 17/17 | 1 | balanced |

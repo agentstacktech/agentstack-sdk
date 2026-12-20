@@ -6,6 +6,12 @@
 
 import { HTTPClient } from '../client/http-client';
 import { parseCrmEtagRev } from './crmEtag';
+import {
+  parseCrmBoardResponse,
+  parseCrmContact360Response,
+  parseCrmDealTimelineResponse,
+  parseCrmListContactsResponse,
+} from './crmSchemas';
 
 export class AgentCrm {
   constructor(private client: HTTPClient) {}
@@ -20,9 +26,12 @@ export class AgentCrm {
     if (params?.q) qs.set('q', params.q);
     if (params?.lifecycle) qs.set('lifecycle', params.lifecycle);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    return this.client.get<{ contacts: unknown[]; total: number }>(
-      `/projects/${projectId}/crm/contacts${suffix}`,
-    );
+    return this.client
+      .get<unknown>(`/projects/${projectId}/crm/contacts${suffix}`)
+      .then((response) => ({
+        ...response,
+        data: parseCrmListContactsResponse(response.data),
+      }));
   }
 
   createContact(projectId: number, contact: Record<string, unknown>) {
@@ -46,16 +55,22 @@ export class AgentCrm {
   }
 
   getContact360(projectId: number, contactId: string) {
-    return this.client.get<{ contact: unknown; timeline: unknown[] }>(
-      `/projects/${projectId}/crm/contacts/${contactId}/360`,
-    );
+    return this.client
+      .get<unknown>(`/projects/${projectId}/crm/contacts/${contactId}/360`)
+      .then((response) => ({
+        ...response,
+        data: parseCrmContact360Response(response.data),
+      }));
   }
 
   listBoard(projectId: number, pipelineId?: string) {
     const qs = pipelineId ? `?pipeline_id=${encodeURIComponent(pipelineId)}` : '';
-    return this.client.get<{ pipeline: unknown; columns: unknown[] }>(
-      `/projects/${projectId}/crm/board${qs}`,
-    );
+    return this.client
+      .get<unknown>(`/projects/${projectId}/crm/board${qs}`)
+      .then((response) => ({
+        ...response,
+        data: parseCrmBoardResponse(response.data),
+      }));
   }
 
   createDeal(projectId: number, deal: Record<string, unknown>) {
@@ -95,9 +110,14 @@ export class AgentCrm {
   }
 
   getDealTimeline(projectId: number, dealId: string) {
-    return this.client.get<{ deal_id: string; timeline: unknown[] }>(
-      `/projects/${projectId}/crm/deals/${encodeURIComponent(dealId)}/timeline`,
-    );
+    return this.client
+      .get<unknown>(
+        `/projects/${projectId}/crm/deals/${encodeURIComponent(dealId)}/timeline`,
+      )
+      .then((response) => ({
+        ...response,
+        data: parseCrmDealTimelineResponse(response.data),
+      }));
   }
 
   logActivity(projectId: number, activity: Record<string, unknown>) {

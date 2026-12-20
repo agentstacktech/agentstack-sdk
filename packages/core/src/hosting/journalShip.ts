@@ -76,17 +76,39 @@ export async function shipJournalDev(
     remote: 'agentstack',
     ref: 'HEAD:dev',
   });
-  const build = await client.execute('hosting.site.build', {
-    project_id: client.projectId,
-    bucket_id: bucketKey,
-    target: 'dev',
-    async: opts?.pollBuild !== true,
-  });
-  const out: Record<string, unknown> = { push, build };
+  const pushRec = push as Record<string, unknown>;
+  const pushData =
+    pushRec.data && typeof pushRec.data === 'object'
+      ? (pushRec.data as Record<string, unknown>)
+      : {};
+  const existingJobId = String(
+    pushRec.job_id ??
+      pushData.job_id ??
+      pushRec.last_job_id ??
+      pushData.last_job_id ??
+      pushRec.active_job_id ??
+      pushData.active_job_id ??
+      '',
+  ).trim();
+  let build: Record<string, unknown> | undefined;
+  if (!existingJobId) {
+    build = (await client.execute('hosting.site.build', {
+      project_id: client.projectId,
+      bucket_id: bucketKey,
+      target: 'dev',
+      async: opts?.pollBuild !== true,
+    })) as Record<string, unknown>;
+  }
+  const out: Record<string, unknown> = { push, ...(build ? { build } : { build_skipped: true }) };
   if (opts?.pollBuild) {
+    const buildRec = build as Record<string, unknown> | undefined;
+    const buildData =
+      buildRec?.data && typeof buildRec.data === 'object'
+        ? (buildRec.data as Record<string, unknown>)
+        : {};
     const jobId =
-      (build as { job_id?: string })?.job_id ??
-      (build as { data?: { job_id?: string } })?.data?.job_id;
+      existingJobId ||
+      String(buildRec?.job_id ?? buildData.job_id ?? '').trim();
     if (jobId) {
       out.poll = await pollPreviewUntilReady(client.execute, String(jobId));
     }

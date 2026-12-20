@@ -84,6 +84,11 @@ export {
   isHostingMcpStepError,
 } from './mcpHostingStep';
 export {
+  executeHostedFilePatchCas,
+  isHostingRevisionConflict,
+  type HostedFilePatchCasOptions,
+} from './executeHostedFilePatchCas';
+export {
   routeDeploySurface,
   DEPLOY_RECIPES,
   type DeploySurfaceResolveResult,

@@ -1,6 +1,6 @@
 import type { HTTPClient } from '../../client/http-client';
 import { mapCommerceHttpError } from '../errors/mapCommerceHttpError';
-import { shouldPollCheckout } from './checkoutStateMachine';
+import { checkoutSessionStillOpen } from './checkoutStateMachine';
 import { isWalletCreditOk } from '../settlement/walletCredit';
 
 export type CreateCheckoutSessionRequest = {
@@ -138,15 +138,37 @@ export class CheckoutClient {
 
   async pollUntilTerminal(
     sessionId: string,
-    opts?: { intervalMs?: number; timeoutMs?: number; returnLastOnTimeout?: boolean },
+    opts?: {
+      intervalMs?: number;
+      timeoutMs?: number;
+      returnLastOnTimeout?: boolean;
+      signal?: AbortSignal;
+    },
   ) {
-    const interval = opts?.intervalMs ?? 1500;
     const timeout = opts?.timeoutMs ?? 60_000;
     const start = Date.now();
     let lastResult: Awaited<ReturnType<typeof this.getSession>> | undefined;
+    const sleep = (ms: number) =>
+      new Promise<void>((resolve) => {
+        if (opts?.signal?.aborted) {
+          resolve();
+          return;
+        }
+        const timer = setTimeout(resolve, ms);
+        opts?.signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
+      });
     while (Date.now() - start < timeout) {
+      if (opts?.signal?.aborted) break;
       const result = await this.getSession(sessionId);
       lastResult = result;
+      if (opts?.signal?.aborted) break;
       const session = result.session ?? result;
       const status = String(session?.status ?? '');
       const credit = String(session?.wallet_credit ?? '');
@@ -156,20 +178,15 @@ export class CheckoutClient {
       if (status === 'completed' && isWalletCreditOk(credit)) {
         return result;
       }
-      if (status === 'completed') {
-        await new Promise((r) => setTimeout(r, interval));
-        continue;
-      }
-      const uiState =
-        status === 'awaiting_payment'
-          ? 'awaiting_payment'
-          : status === 'confirming'
-            ? 'confirming'
-            : 'idle';
-      if (!shouldPollCheckout(uiState)) {
+      const waitMs =
+        opts?.intervalMs ?? (Date.now() - start < 60_000 ? 2000 : 5000);
+      if (!checkoutSessionStillOpen(status)) {
         return result;
       }
-      await new Promise((r) => setTimeout(r, interval));
+      await sleep(waitMs);
+    }
+    if (opts?.signal?.aborted && lastResult) {
+      return lastResult;
     }
     if (opts?.returnLastOnTimeout && lastResult) {
       return lastResult;

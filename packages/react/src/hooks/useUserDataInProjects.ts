@@ -5,11 +5,12 @@
  * Кэширование данных по проектам
  */
 
+import { SDKNotImplementedError } from '@agentstack/sdk';
 import { useQuery, UseQueryResult } from '@tanstack/react-query';
 // SDK может быть из разных источников
 type SDKType = any;
 
-export type UserDataType = 'assets' | 'finances' | 'stats';
+export type UserDataType = 'assets' | 'finances' | 'stats' | 'threads';
 
 export interface UseUserDataInProjectsOptions {
   userId: number;
@@ -75,14 +76,13 @@ export function useUserDataInProjects<T = any>(
           }
 
         case 'finances':
-          // TODO: Реализовать загрузку финансовых данных
-          // const finances = await sdk.billing.getUserFinances(userId, projectId);
-          return [] as T;
+          throw new SDKNotImplementedError('useUserDataInProjects.finances');
 
         case 'stats':
-          // TODO: Реализовать загрузку статистики
-          // const stats = await sdk.analytics.getUserStats(userId, projectId);
-          return {} as T;
+          throw new SDKNotImplementedError('useUserDataInProjects.stats');
+
+        case 'threads':
+          throw new SDKNotImplementedError('useUserDataInProjects.threads');
 
         default:
           throw new Error(`Unknown data type: ${dataType}`);

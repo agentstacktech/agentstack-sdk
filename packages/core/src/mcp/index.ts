@@ -37,11 +37,18 @@ export {
   WORK_GRAPH_BLOCK_RESULT_KINDS,
   type GoalVerificationWire,
   type McpStep,
+  type McpStepCondition,
+  type McpStepConditionValue,
   type McpExecuteOptions,
   type McpExecuteResult,
   type McpStepResult,
   type InverseEnvelope,
 } from './execute';
+export {
+  mcpWriteScopeReady,
+  usesCrossProjectIdentityMcpScope,
+  type McpProjectScopeInput,
+} from './mcpProjectScope';
 export {
   APP_STUDIO_MCP_ALIASES,
   APP_STUDIO_MCP_CANONICAL_ACTIONS,

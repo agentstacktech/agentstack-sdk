@@ -2,6 +2,7 @@ export { CheckoutClient, type CreateCheckoutSessionRequest } from './CheckoutCli
 export {
   nextCheckoutUiState,
   shouldPollCheckout,
+  checkoutSessionStillOpen,
   type CheckoutUiState,
   type CheckoutUiEvent,
 } from './checkoutStateMachine';

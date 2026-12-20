@@ -4,10 +4,10 @@
 
 | File | Role |
 |------|------|
-| `walletCredit.ts` | `isPaymentWalletCredited`, `isWalletCreditOk` — ledger receipt SoT |
-| `pollWalletCredit.ts` | `pollUntilWalletCredit` — shared poll loop for top-up + widgets |
+| `walletCredit.ts` | `isWalletCreditOk` (money landed), `isLedgerSettled` (`ok` or `grant_only`), `isCheckoutSessionPaid` (landed only) |
+| `pollWalletCredit.ts` | `pollUntilWalletCredit` — `until: 'landed'` (default) or `'settled'` |
 | `index.ts` | Public exports for `@agentstack/sdk/commerce/settlement` |
 
-**Rule:** Provider `status=completed` is not spendable until `wallet_credit=ok` (L0 personal or L2 treasury). Embed hosts must poll `payments.get` or checkout session until credited.
+**Rule:** Provider `status=completed` is not the receipt. Money on a wallet is `wallet_credit=ok` (`isWalletCreditOk`). A buyer entitlement (subscription, tenant IAP) is settled on `ok` or `grant_only` (`isLedgerSettled`). API status is `payment_terminal_status` in `shared/payments/payment_slice_status.py`. Shop checkout uses `isCheckoutSessionPaid` (`ok` only).
 
 **Consumers:** `commerceTopUpRecipe`, `CheckoutClient.pollUntilTerminal` (+ `returnLastOnTimeout`), SPA `waitForWalletCredit`, widget `paymentReceipt.ts`, embed `commerce.surface.complete` with `wallet_credit=ok`.

@@ -8,6 +8,10 @@ export const MCP_HEAVY_LLM_ACTIONS: ReadonlySet<string> = new Set(snapshot.actio
 
 export const MCP_HEAVY_LLM_PREFIXES: readonly string[] = snapshot.prefixes;
 
+export const MCP_CPU_HEAVY_ACTIONS: ReadonlySet<string> = new Set(
+  (snapshot as { cpu_heavy_actions?: string[] }).cpu_heavy_actions ?? [],
+);
+
 export const MCP_HEAVY_EXECUTE_TIMEOUT_MS = 195_000;
 
 export type McpHeavyActionParams = {
@@ -32,7 +36,11 @@ export function timeoutMsForMcpStep(
   params?: McpHeavyActionParams,
   syncBatchTimeoutMs?: number,
 ): number {
+  const act = String(action ?? '').trim();
   if (isMcpHeavyAction(action, params)) {
+    return MCP_HEAVY_EXECUTE_TIMEOUT_MS;
+  }
+  if (MCP_CPU_HEAVY_ACTIONS.has(act)) {
     return MCP_HEAVY_EXECUTE_TIMEOUT_MS;
   }
   return syncBatchTimeoutMs ?? 130_000;

@@ -808,6 +808,33 @@ describe('work graph goal scope', () => {
     expect(api.workNext).toHaveBeenCalled();
   });
 
+  it('runWorkGraphLoop upgrades compact rank_only to full before plan_claim', async () => {
+    const api = fleet();
+    api.workNext
+      .mockResolvedValueOnce({
+        state: 'actionable',
+        hydrate_contract: { mode: 'rank_only', claim_allowed: false },
+        next_action: { action: 'agents.plan_claim', params: { node_ids: ['n1'] } },
+        next_work: { node_id: 'n1' },
+        revision: 10,
+      })
+      .mockResolvedValueOnce({
+        state: 'actionable',
+        hydrate_contract: { mode: 'full', claim_allowed: true },
+        next_action: { action: 'agents.plan_claim', params: { node_ids: ['n1'] } },
+        next_work: { node_id: 'n1', action_readiness: { can_claim: true } },
+        revision: 10,
+      })
+      .mockResolvedValueOnce({ state: 'idle' });
+    api.claimPlanNodes = jest.fn().mockResolvedValue({});
+    await runWorkGraphLoop(api, 3, { maxIterations: 5 });
+    expect(api.workNext.mock.calls[1]?.[1]).toMatchObject({
+      detail: 'full',
+      include_execution_eligibility: true,
+    });
+    expect(api.claimPlanNodes).toHaveBeenCalled();
+  });
+
   it('runWorkGraphLoop follows recovery when plan_claim is blocked', async () => {
     const api = fleet();
     api.workNext

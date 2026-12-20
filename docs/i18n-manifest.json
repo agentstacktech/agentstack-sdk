@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-08T21:36:43.744Z",
+  "generatedAt": "2026-12-12T15:08:47.134Z",
   "entries": [
     {
       "path": "README.en.md",
@@ -297,7 +297,7 @@
       "lang": "en",
       "mirror": "docs/INTEGRATOR_SCOPE_ru.md",
       "pairRole": "paired",
-      "lineCount": 95,
+      "lineCount": 97,
       "h2Count": 6,
       "h2Slugs": [
         "what-integrators-should-use-instead",
@@ -335,7 +335,7 @@
       "lang": "en",
       "mirror": "docs/PROJECT_CONTEXT_ru.md",
       "pairRole": "paired",
-      "lineCount": 93,
+      "lineCount": 94,
       "h2Count": 6,
       "h2Slugs": [
         "where-it-is-set",
@@ -405,7 +405,7 @@
       "lang": "en",
       "mirror": "AGENTS_ru.md",
       "pairRole": "paired",
-      "lineCount": 138,
+      "lineCount": 151,
       "h2Count": 6,
       "h2Slugs": [
         "60-second-bootstrap",
@@ -424,7 +424,7 @@
       "lang": "ru",
       "mirror": "AGENTS.md",
       "pairRole": "paired",
-      "lineCount": 110,
+      "lineCount": 112,
       "h2Count": 6,
       "h2Slugs": [
         "bootstrap-за-60-секунд",

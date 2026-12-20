@@ -1,5 +1,6 @@
 import {
   nextCheckoutUiState,
+  checkoutSessionStillOpen,
   shouldPollCheckout,
   type CheckoutUiEvent,
   type CheckoutUiState,
@@ -33,6 +34,14 @@ describe('checkoutStateMachine', () => {
   it('fail and reset', () => {
     expect(nextCheckoutUiState('confirming', 'fail')).toBe('failed');
     expect(nextCheckoutUiState('failed', 'reset')).toBe('idle');
+  });
+
+  it('keeps fulfilling open until the ledger receipt', () => {
+    expect(checkoutSessionStillOpen('fulfilling')).toBe(true);
+    expect(checkoutSessionStillOpen('awaiting_payment')).toBe(true);
+    expect(checkoutSessionStillOpen('completed')).toBe(true);
+    expect(checkoutSessionStillOpen('failed')).toBe(false);
+    expect(checkoutSessionStillOpen('expired')).toBe(false);
   });
 
   it('shouldPollCheckout only during async rails', () => {

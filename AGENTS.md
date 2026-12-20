@@ -29,6 +29,8 @@ sdk.platform.auth.useApiKey(process.env.AGENTSTACK_API_KEY!, Number(process.env.
 const projects = await sdk.platform.api.getProjects();
 ```
 
+Server profile locale is independent of timezone and currency. Set Turkish with `await sdk.platform.auth.setSettingsValue('locale', 'tr')`; the server also accepts `tr-TR` and stores the normalized short code `tr`.
+
 **15-line agent script (copy-paste):**
 
 ```typescript
@@ -43,6 +45,8 @@ const sdk = new AgentStackSDK({
 sdk.platform.auth.useApiKey(apiKey, projectId);
 const matrix = sdk.getCapabilityMatrix();
 console.log('caps', matrix.platform?.length);
+// Hosted cookie / Work Graph long polls (PE-P1-10): pass timeoutMs ≥ MCP_CLIENT_HEAVY_SYNC_TIMEOUT_MS (195s).
+// Or: resolveMcpSyncBatchClientTimeoutMs(catalogBudget) after auth.get_profile / actions summary.
 const discovery = await mcpExecute(
   [{ action: 'discovery.list', params: {} }],
   { token: apiKey, projectId, mcpUrl: resolveMcpUrl('https://agentstack.tech/api') },

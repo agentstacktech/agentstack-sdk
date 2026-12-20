@@ -4,6 +4,10 @@
 
 import type { HTTPClient } from '../client/http-client';
 import { mcpExecute, type McpExecuteResult, type McpStep } from '../mcp/execute';
+import {
+  timeoutMsForMcpStep,
+  type McpHeavyActionParams,
+} from '../mcp/mcpHeavyActions';
 import { mcpStepData, mcpStepFailed, type McpStepLike } from '../mcp/batchStepData';
 import { resolveMcpUrl } from '../mcp/urls';
 
@@ -70,6 +74,7 @@ export async function mcpHostingStep<T>(
     mcpUrl: resolveMcpUrl(client.getConfig().apiBase ?? ''),
     executionIntent: 'direct',
     stopOnError: true,
+    timeoutMs: timeoutMsForMcpStep(action, params as McpHeavyActionParams),
   });
   const step = envelope.results[0];
   if (!envelope.ok || mcpStepFailed(step)) {

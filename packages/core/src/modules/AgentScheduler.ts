@@ -97,8 +97,11 @@ export class AgentScheduler {
   /**
    * Получение задачи по ID
    */
-  async getTask(taskId: string): Promise<ScheduledTask> {
-    const response = await this.client.get(`/scheduler/tasks/${taskId}`);
+  async getTask(taskId: string, projectId?: number): Promise<ScheduledTask> {
+    const project_id = projectId ?? this.client.getConfig().projectId;
+    const response = await this.client.get(`/scheduler/tasks/${taskId}`, {
+      project_id,
+    });
     return response.data;
   }
 
@@ -110,6 +113,8 @@ export class AgentScheduler {
     description?: string;
     schedule?: string;
     payload?: any;
+    enabled?: boolean;
+    /** @deprecated use `enabled` */
     is_active?: boolean;
   }, projectId?: number): Promise<ScheduledTask> {
     const project_id = projectId || this.client.getConfig().projectId;
@@ -132,15 +137,15 @@ export class AgentScheduler {
   /**
    * Активация задачи
    */
-  async activateTask(taskId: string): Promise<ScheduledTask> {
-    return await this.updateTask(taskId, { is_active: true });
+  async activateTask(taskId: string, projectId?: number): Promise<ScheduledTask> {
+    return await this.updateTask(taskId, { enabled: true }, projectId);
   }
 
   /**
    * Деактивация задачи
    */
-  async deactivateTask(taskId: string): Promise<ScheduledTask> {
-    return await this.updateTask(taskId, { is_active: false });
+  async deactivateTask(taskId: string, projectId?: number): Promise<ScheduledTask> {
+    return await this.updateTask(taskId, { enabled: false }, projectId);
   }
 
   /**
@@ -157,189 +162,22 @@ export class AgentScheduler {
   }
 
   /**
-   * Получение выполнений задачи
+   * Execution receipts (execution_ecosystem_logs), not leaf task.executions[].
    */
-  async getTaskExecutions(taskId: string, params?: {
-    status?: 'running' | 'completed' | 'failed' | 'cancelled';
-    limit?: number;
-    offset?: number;
-  }): Promise<{
+  async getTaskExecutions(
+    taskId: string,
+    params?: { project_id?: number; limit?: number; offset?: number },
+  ): Promise<{
     executions: TaskExecution[];
     total: number;
     has_more: boolean;
   }> {
-    const response = await this.client.get(`/scheduler/tasks/${taskId}/executions`, params);
-    return response.data;
-  }
-
-  /**
-   * Получение выполнения по ID
-   */
-  async getTaskExecution(executionId: string): Promise<TaskExecution> {
-    const response = await this.client.get(`/scheduler/executions/${executionId}`);
-    return response.data;
-  }
-
-  /**
-   * Отмена выполнения задачи
-   */
-  async cancelTaskExecution(executionId: string): Promise<{
-    success: boolean;
-    message: string;
-  }> {
-    const response = await this.client.post(`/scheduler/executions/${executionId}/cancel`);
-    return response.data;
-  }
-
-  /**
-   * Получение статистики задач
-   */
-  async getTaskStats(params?: {
-    period?: 'day' | 'week' | 'month' | 'year';
-    start_date?: string;
-    end_date?: string;
-  }): Promise<TaskStats> {
-    const response = await this.client.get('/scheduler/stats', params);
-    return response.data;
-  }
-
-  /**
-   * Получение логов выполнения
-   */
-  async getExecutionLogs(executionId: string): Promise<{
-    logs: Array<{
-      timestamp: string;
-      level: 'info' | 'warn' | 'error';
-      message: string;
-    }>;
-  }> {
-    const response = await this.client.get(`/scheduler/executions/${executionId}/logs`);
-    return response.data;
-  }
-
-  /**
-   * Получение статуса планировщика
-   */
-  async getSchedulerStatus(): Promise<{
-    status: 'running' | 'stopped' | 'maintenance';
-    uptime: number;
-    active_workers: number;
-    queue_size: number;
-    next_execution?: string;
-    last_heartbeat: string;
-  }> {
-    const response = await this.client.get('/scheduler/status');
-    return response.data;
-  }
-
-  /**
-   * Валидация cron выражения
-   */
-  async validateCronExpression(expression: string): Promise<{
-    valid: boolean;
-    error?: string;
-    next_runs?: string[];
-    description?: string;
-  }> {
-    const response = await this.client.post('/scheduler/validate-cron', {
-      expression
+    const project_id = params?.project_id ?? this.client.getConfig().projectId;
+    const response = await this.client.get(`/scheduler/tasks/${taskId}/executions`, {
+      project_id,
+      limit: params?.limit,
+      offset: params?.offset,
     });
-    return response.data;
-  }
-
-  /**
-   * Получение шаблонов задач
-   */
-  async getTaskTemplates(): Promise<{
-    templates: Array<{
-      id: string;
-      name: string;
-      description: string;
-      task_type: string;
-      payload_template: any;
-      schedule_suggestions: string[];
-    }>;
-  }> {
-    const response = await this.client.get('/scheduler/templates');
-    return response.data;
-  }
-
-  /**
-   * Создание задачи из шаблона
-   */
-  async createTaskFromTemplate(templateId: string, data: {
-    name: string;
-    description?: string;
-    schedule: string;
-    payload: any;
-  }): Promise<ScheduledTask> {
-    const response = await this.client.post(`/scheduler/templates/${templateId}/create`, data);
-    return response.data;
-  }
-
-  /**
-   * Массовое управление задачами
-   */
-  async bulkUpdateTasks(taskIds: string[], updates: {
-    is_active?: boolean;
-    schedule?: string;
-  }): Promise<{
-    updated_count: number;
-    failed_count: number;
-    updated_tasks: string[];
-    failed_tasks: string[];
-  }> {
-    const response = await this.client.put('/scheduler/bulk', {
-      task_ids: taskIds,
-      updates
-    });
-    return response.data;
-  }
-
-  /**
-   * Массовое удаление задач
-   */
-  async bulkDeleteTasks(taskIds: string[]): Promise<{
-    deleted_count: number;
-    failed_count: number;
-    deleted_tasks: string[];
-    failed_tasks: string[];
-  }> {
-    const response = await this.client.delete('/scheduler/bulk', {
-      body: { task_ids: taskIds }
-    });
-    return response.data;
-  }
-
-  /**
-   * Получение очереди выполнения
-   */
-  async getExecutionQueue(): Promise<{
-    queue: Array<{
-      task_id: string;
-      task_name: string;
-      scheduled_at: string;
-      priority: number;
-      attempts: number;
-    }>;
-    queue_size: number;
-    estimated_wait_time: number;
-  }> {
-    const response = await this.client.get('/scheduler/queue');
-    return response.data;
-  }
-
-  /**
-   * Очистка старых выполнений
-   */
-  async cleanupExecutions(params?: {
-    older_than_days?: number;
-    status?: 'completed' | 'failed' | 'cancelled';
-  }): Promise<{
-    cleaned_count: number;
-    message: string;
-  }> {
-    const response = await this.client.post('/scheduler/cleanup', params);
     return response.data;
   }
 }
