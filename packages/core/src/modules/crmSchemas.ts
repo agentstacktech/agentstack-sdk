@@ -4,9 +4,12 @@
 
 import { z } from 'zod';
 
+/** Accept numeric CRM ids, but reject a missing or empty id. */
+const crmEntityIdSchema = z.union([z.string().min(1), z.number()]).transform((value) => String(value));
+
 export const crmContactSchema = z
   .object({
-    id: z.coerce.string(),
+    id: crmEntityIdSchema,
     display_name: z.string().optional(),
     emails: z.array(z.string()).optional(),
     phones: z.array(z.string()).optional(),
