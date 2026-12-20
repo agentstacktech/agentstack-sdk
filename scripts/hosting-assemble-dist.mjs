@@ -1,6 +1,6 @@
 /**
  * Hosting worker expects a root dist/ after npm run build.
- * The SDK workspace emits packages/*/dist, so assemble a publish tree here.
+ * The SDK workspace emits a dist folder in each package, so assemble a publish tree here.
  */
 import fs from 'node:fs';
 import path from 'node:path';
