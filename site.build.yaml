@@ -1,0 +1,21 @@
+# Project 1 SDK library journal. Worker upgrades copy-only package.json trees to node_vite.
+version: 1
+profile: node_vite
+node: "22"
+build_timeout_seconds: 2700
+env:
+  CI: "true"
+  NODE_OPTIONS: "--max-old-space-size=8192"
+steps:
+  - action: run
+    cmd: npm ci --prefer-offline --no-audit --no-fund
+    cwd: .
+  - action: run
+    cmd: npm run build
+    cwd: .
+  - action: run
+    cmd: node scripts/hosting-assemble-dist.mjs
+    cwd: .
+  - action: copy
+    from: dist
+    to: .
