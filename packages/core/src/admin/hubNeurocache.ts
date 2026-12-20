@@ -46,7 +46,6 @@ export interface NeuroCacheStats {
   oversize_skips?: number;
   cgroup_admission_rejections?: number;
   host_memory_limit_bytes?: number | null;
-  coherence_metrics?: Record<string, number>;
   gene_tag_scan?: {
     scanned_keys?: number;
     scan_limit?: number;
