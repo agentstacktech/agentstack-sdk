@@ -802,10 +802,13 @@ export class AgentHosting {
     if (projectId != null && projectId > 0) {
       params.project_id = projectId;
     }
-    return mcpHostingStep<{ ok: boolean; job?: Record<string, unknown> }>(
-      this.client,
-      'hosting.site.build_status',
-      params,
-    );
+    return mcpHostingStep<{
+      ok: boolean;
+      job?: Record<string, unknown>;
+      worker_liveness?: Record<string, unknown>;
+      worker_absent?: boolean;
+      worker_lock_present?: boolean;
+      poll_backoff_ms?: number;
+    }>(this.client, 'hosting.site.build_status', params);
   }
 }
