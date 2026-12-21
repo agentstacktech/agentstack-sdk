@@ -267,7 +267,7 @@ export interface McpSessionSetupLadderPhase {
 
 /** Mandatory session order (auth → project → context → work). Parity with ``session_setup_ladder_steps``. */
 export function sessionSetupLadderPhases(): McpSessionSetupLadderPhase[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      return [
     { phase: 1, id: 'authenticate', title: 'Authenticate' },
     { phase: 2, id: 'project', title: 'Select or create project', recipeId: 'mcp_session_setup' },
     { phase: 3, id: 'bind_context', title: 'Bind context.project_id' },
@@ -298,7 +298,7 @@ export interface McpClosedLoopLadderStep {
 
 /** Parity with onboarding bundle ``closed_loop_ladder``. */
 export function closedLoopLadderSteps(): McpClosedLoopLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                return [
     {
       step: 0,
       stepId: 'session',
@@ -446,7 +446,7 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   terminal: "agents.work_next — skip terminal node; pick another leaf (completed/cancelled not claimable)",
   waiting_input: "agents.work_next — ask_user recovery; do not plan_claim until operator input arrives",
   waiting_approval: "agents.work_next — wait approval gate; agents.plan_get to inspect approval meta",
-  decomposition_blocked: "agents.plan_propose mode=decompose_node — parent has open decomposition children",
+  decomposition_blocked: "Claim a ready leaf under the parent (agents.plan_get node_id=<parent> detail=cards); parents with execution children are not leasable. Use agents.plan_propose mode=decompose_node only when decomposition_status needs children.",
   already_claimed: "agents.work_next — check in_progress lease (H11); handoff if wrong agent; plan_reclaim_stale if stale",
   not_executable: "kind note and catalog are memory, not work. Do not plan_claim them. Claim a task, step, or issue on the same home.",
   status_not_claimable: "agents.plan_get on the same home. Claim pending, ready, verifying (QA / verification lane — qa_engineer with can_verify), or in_progress when the lease expired.",
@@ -699,9 +699,9 @@ export const WORK_GRAPH_WHEN_BLOCKED_LOCALES = {
     "pt-BR": "Aguardando aprovação — agents.work_next aguarde; agents.plan_get inspecione meta",
   },
   "decomposition_blocked": {
-    "en-US": "Decompose first — agents.plan_propose mode=decompose_node on parent",
-    "ru-RU": "Сначала decompose — agents.plan_propose mode=decompose_node на parent",
-    "pt-BR": "Decomponha primeiro — agents.plan_propose mode=decompose_node no parent",
+    "en-US": "Claim a ready leaf under the parent; decompose only when decomposition is open",
+    "ru-RU": "Заявите ready-лист под parent; decompose только при открытой декомпозиции",
+    "pt-BR": "Reivindique uma folha ready sob o parent; decompose só com decomposição aberta",
   },
   "already_claimed": {
     "en-US": "In progress lease — agents.work_next (H11); handoff or plan_reclaim_stale if stale",
@@ -838,7 +838,7 @@ export function httpBootstrapLadderSteps(apiBase = ''): McpHttpBootstrapLadderSt
 
 /** Parity with onboarding bundle ``discovery_ladder`` (relative paths). */
 export function discoveryLadderSteps(): McpDiscoveryLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      return [
     {
       step: 0,
       label: 'Session probe',

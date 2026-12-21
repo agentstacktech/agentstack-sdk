@@ -19,7 +19,7 @@ export interface PaymentData {
   };
   /** intent: sale | top_up | subscription | energy_pack */
   intent?: string;
-  /** preferred_method: wallet | card | stripe */
+  /** preferred_method: wallet | card | stripe | pix | sbp | tochka | usdt_trc20 */
   preferred_method?: string;
   destination_wallet?: string;
   /** Recipient project ID (when paying to project wallet, e.g. /projects/5/pay) */
@@ -67,6 +67,10 @@ export interface Payment {
   psp_fallback_reason?: string;
   /** Hosted IAP resume URL when intent is energy_pack / currency_pack. */
   checkout_url?: string;
+  deposit_address?: string;
+  network?: string;
+  token?: string;
+  sbp_payload?: string;
 }
 
 function mapPaymentFromApi(
@@ -87,6 +91,10 @@ function mapPaymentFromApi(
       : {}),
     ...(p.client_secret ? { client_secret: String(p.client_secret) } : {}),
     ...(p.payment_url ? { payment_url: String(p.payment_url) } : {}),
+    ...(p.deposit_address ? { deposit_address: String(p.deposit_address) } : {}),
+    ...(p.network ? { network: String(p.network) } : {}),
+    ...(p.token ? { token: String(p.token) } : {}),
+    ...(p.sbp_payload ? { sbp_payload: String(p.sbp_payload) } : {}),
     ...(p.checkout_url ? { checkout_url: String(p.checkout_url) } : {}),
     ...(p.external_id ? { external_id: String(p.external_id) } : {}),
     ...(p.wallet_credit ? { wallet_credit: String(p.wallet_credit) } : {}),
