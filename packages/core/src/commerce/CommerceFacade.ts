@@ -111,6 +111,19 @@ export class CommerceFacade {
       projectId: number,
       policy: ProjectCommercePolicy,
     ) => ReturnType<typeof updateMerchantPolicy>;
+    listCoupons: (projectId: number) => ReturnType<MerchantClient['listCoupons']>;
+    listCouponRegistry: (projectId: number) => ReturnType<MerchantClient['listCouponRegistry']>;
+    upsertCoupon: (
+      projectId: number,
+      payload: Record<string, unknown>,
+      editingCode?: string | null,
+    ) => ReturnType<MerchantClient['upsertCoupon']>;
+    deleteCoupon: (projectId: number, code: string) => ReturnType<MerchantClient['deleteCoupon']>;
+    getFeatured: (projectId: number) => ReturnType<MerchantClient['getFeatured']>;
+    putFeatured: (
+      projectId: number,
+      listingUuids: string[],
+    ) => ReturnType<MerchantClient['putFeatured']>;
   };
 
   readonly guidance: {
@@ -198,6 +211,14 @@ export class CommerceFacade {
       getPolicy: (projectId) => getProjectCommercePolicy(http, projectId),
       updatePolicy: (projectId, policy) =>
         updateMerchantPolicy(http, { projectId, ...policy }),
+      listCoupons: (projectId) => this.merchantClient.listCoupons(projectId),
+      listCouponRegistry: (projectId) => this.merchantClient.listCouponRegistry(projectId),
+      upsertCoupon: (projectId, payload, editingCode) =>
+        this.merchantClient.upsertCoupon(projectId, payload, editingCode),
+      deleteCoupon: (projectId, code) => this.merchantClient.deleteCoupon(projectId, code),
+      getFeatured: (projectId) => this.merchantClient.getFeatured(projectId),
+      putFeatured: (projectId, listingUuids) =>
+        this.merchantClient.putFeatured(projectId, listingUuids),
     };
     this.guidance = {
       getChecklist: (projectId) => getCommerceChecklist(http, projectId),

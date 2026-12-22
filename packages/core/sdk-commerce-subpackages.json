@@ -1,0 +1,21 @@
+[
+  "cart",
+  "checkout",
+  "entitlements",
+  "errors",
+  "guidance",
+  "hosted",
+  "iap",
+  "merchant",
+  "money",
+  "orders",
+  "participant",
+  "refund",
+  "sell",
+  "settlement",
+  "shop",
+  "storefront",
+  "subscription",
+  "surfaces",
+  "topup"
+]

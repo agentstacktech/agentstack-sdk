@@ -170,7 +170,6 @@ export const TASK_CATALOG_METADATA: readonly TaskCatalogEntry[] = [
   { taskId: 'mail.inbox.open', domain: 'social.mail', comfortBudget: 1, executionMode: 'immersive', shells: ['user', 'dev'] },
   { taskId: 'enroll-2fa', domain: 'auth.mfa', comfortBudget: 2, executionMode: 'inline', shells: ['user', 'dev'] },
   { taskId: 'profile.notify.reachability', domain: 'notify.reachability', comfortBudget: 3, executionMode: 'inline', shells: ['user', 'dev'] },
-  { taskId: 'channels.setup.comfort', domain: 'notify.channels_setup', comfortBudget: 4, executionMode: 'split', shells: ['dev', 'user'] },
   { taskId: 'connect-telegram-notify', domain: 'notify.sources', comfortBudget: 2, executionMode: 'inline', shells: ['user', 'dev'] },
   { taskId: 'ecosystem.safe_project_cycle', domain: 'generation.promotion', comfortBudget: 4, executionMode: 'split', shells: ['dev'] },
   { taskId: 'generation.enable_safe_mode', domain: 'generation.settings', comfortBudget: 2, executionMode: 'inline', shells: ['dev', 'user'] },

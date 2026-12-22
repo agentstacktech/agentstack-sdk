@@ -20,6 +20,8 @@ export type WorkspaceFilePutParams = {
   path: string;
   content?: string;
   content_base64?: string;
+  storage_file_id?: string;
+  git_commit?: boolean;
 };
 
 /** MCP hosting.workspace.file.put wire honesty (journal_write_drift guard). */

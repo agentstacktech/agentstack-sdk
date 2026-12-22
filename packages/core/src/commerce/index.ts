@@ -75,6 +75,14 @@ export {
   listIapCheckoutResume,
   listIapEntitlements,
 } from './iap/index';
+export {
+  listIapOwnerProducts,
+  getIapOwnerEnablementHttp,
+  upsertIapOwnerProduct,
+  listIapOwnerOrders,
+  type IapOwnerProduct,
+  type IapOwnerOrderRow,
+} from './iap/ownerProducts';
 
 
 

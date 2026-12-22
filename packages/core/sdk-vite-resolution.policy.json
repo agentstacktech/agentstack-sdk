@@ -1,0 +1,97 @@
+{
+  "$schema_note": "SoT for dev/test/production physical paths; structural inventory stays package.json exports. Gene: repo.platform.capability_contract.gen1",
+  "commerceAlwaysSrc": ["checkout", "cart", "surfaces", "settlement", "topup"],
+  "commerceDevSrc": ["checkout", "cart", "orders", "shop", "merchant", "surfaces"],
+  "alwaysSrcRelative": [
+    "src/commerce/index.ts",
+    "src/cache/index.ts",
+    "src/diagnostics/index.ts",
+    "src/manifest/index.ts",
+    "src/mcp/index.ts",
+    "src/messaging/index.ts",
+    "src/messaging/admin.ts",
+    "src/messaging/user.ts",
+    "src/agents/index.ts",
+    "src/agents/planGraph.ts",
+    "src/stackscript/index.ts",
+    "src/rag/index.ts",
+    "src/public/grants/index.ts",
+    "src/public/changelog/index.ts",
+    "src/public/services/index.ts"
+  ],
+  "aliasAlwaysSrc": {
+    "@agentstack/sdk": "src/index.ts",
+    "@agentstack/sdk/guidance": "src/guidance/index.ts"
+  },
+  "devSrcAliases": [
+    "@agentstack/sdk/pwa",
+    "@agentstack/sdk/mobile",
+    "@agentstack/sdk/logic/blueprints",
+    "@agentstack/sdk/fabric",
+    "@agentstack/sdk/cost/explorer",
+    "@agentstack/sdk/commerce/assets",
+    "@agentstack/sdk/admin/hubCommerce",
+    "@agentstack/sdk/admin/hubNeurocache",
+    "@agentstack/sdk/i18n",
+    "@agentstack/sdk/i18n/useI18n",
+    "@agentstack/sdk/workspace",
+    "@agentstack/sdk/hosting",
+    "@agentstack/sdk/genetic",
+    "@agentstack/sdk/games",
+    "@agentstack/sdk/cost",
+    "@agentstack/sdk/guidance/react",
+    "@agentstack/sdk/seo",
+    "@agentstack/sdk/capability-tasks"
+  ],
+  "distOverrides": {
+    "@agentstack/sdk/economy": "dist/economy/index.js",
+    "@agentstack/sdk/finance": "dist/finance/index.js",
+    "@agentstack/sdk/commerce/marketplace": "dist/commerce/marketplace/index.esm.js"
+  },
+  "explicitSrc": {
+    "@agentstack/sdk/cache": "src/cache/index.ts",
+    "@agentstack/sdk/diagnostics": "src/diagnostics/index.ts",
+    "@agentstack/sdk/manifest": "src/manifest/index.ts",
+    "@agentstack/sdk/mcp": "src/mcp/index.ts",
+    "@agentstack/sdk/messaging": "src/messaging/index.ts",
+    "@agentstack/sdk/messaging/admin": "src/messaging/admin.ts",
+    "@agentstack/sdk/messaging/user": "src/messaging/user.ts",
+    "@agentstack/sdk/agents": "src/agents/index.ts",
+    "@agentstack/sdk/agents/planGraph": "src/agents/planGraph.ts",
+    "@agentstack/sdk/stackscript": "src/stackscript/index.ts",
+    "@agentstack/sdk/rag": "src/rag/index.ts",
+    "@agentstack/sdk/public/grants": "src/public/grants/index.ts",
+    "@agentstack/sdk/public/changelog": "src/public/changelog/index.ts",
+    "@agentstack/sdk/services": "src/public/services/index.ts"
+  },
+  "nestedDev": {
+    "@agentstack/sdk/cost/explorer": "src/cost/explorer.ts",
+    "@agentstack/sdk/guidance/react": "src/guidance/react/index.ts",
+    "@agentstack/sdk/commerce/assets": "src/commerce/assets/index.ts",
+    "@agentstack/sdk/admin/hubCommerce": "src/admin/hubCommerce.ts",
+    "@agentstack/sdk/admin/hubNeurocache": "src/admin/hubNeurocache.ts",
+    "@agentstack/sdk/i18n/useI18n": "src/i18n/useI18n.ts"
+  },
+  "nestedProd": {
+    "@agentstack/sdk/cost/explorer": "dist/cost/explorer.esm.js",
+    "@agentstack/sdk/guidance/react": "dist/guidance/react/index.js",
+    "@agentstack/sdk/commerce/assets": "dist/commerce/assets/index.esm.js",
+    "@agentstack/sdk/admin/hubCommerce": "dist/admin/hubCommerce/index.esm.js",
+    "@agentstack/sdk/admin/hubNeurocache": "dist/admin/hubNeurocache/index.esm.js",
+    "@agentstack/sdk/i18n/useI18n": "dist/i18n/useI18n.js"
+  },
+  "modeEntries": {
+    "@agentstack/sdk/pwa": { "dev": "src/pwa/index.ts", "prod": "dist/pwa/index.esm.js" },
+    "@agentstack/sdk/mobile": { "dev": "src/mobile/index.ts", "prod": "dist/mobile/index.esm.js" },
+    "@agentstack/sdk/logic/blueprints": { "dev": "src/logic/blueprints/index.ts", "prod": "dist/logic/blueprints/index.esm.js" },
+    "@agentstack/sdk/fabric": { "dev": "src/fabric/index.ts", "prod": "dist/fabric/index.esm.js" },
+    "@agentstack/sdk/i18n": { "dev": "src/i18n/index.ts", "prod": "dist/i18n/index.js" },
+    "@agentstack/sdk/workspace": { "dev": "src/workspace/index.ts", "prod": "dist/workspace/index.esm.js" },
+    "@agentstack/sdk/hosting": { "dev": "src/hosting/index.ts", "prod": "dist/hosting/index.esm.js" },
+    "@agentstack/sdk/genetic": { "dev": "src/genetic/index.ts", "prod": "dist/genetic/index.esm.js" },
+    "@agentstack/sdk/games": { "dev": "src/games/index.ts", "prod": "dist/games/index.esm.js" },
+    "@agentstack/sdk/cost": { "dev": "src/cost/index.ts", "prod": "dist/cost/index.esm.js" },
+    "@agentstack/sdk/seo": { "dev": "src/seo/index.ts", "prod": "dist/seo/index.js" },
+    "@agentstack/sdk/capability-tasks": { "dev": "src/capability-tasks/index.ts", "prod": "dist/capability-tasks/index.esm.js" }
+  }
+}

@@ -15,6 +15,14 @@ export {
   updateMerchantListing,
 } from './merchantListingMutations';
 export { buildProjectAssetsCommerceHref, type CommerceHubTab } from './buildProjectAssetsCommerceHref';
+export {
+  listMerchantCoupons,
+  listCouponRegistry,
+  upsertMerchantCoupon,
+  deleteMerchantCoupon,
+  type MerchantCouponRow,
+} from './merchantCoupons';
+export { getMerchantFeatured, putMerchantFeatured } from './merchantFeatured';
 export type {
   SellerDashboard,
   MerchantListingRow,

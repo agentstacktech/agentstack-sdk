@@ -8,27 +8,9 @@ import { readFileSync } from 'fs';
 
 const packageJson = JSON.parse(readFileSync('./package.json', 'utf8'));
 
-const commerceSubpackages = [
-  'checkout',
-  'cart',
-  'orders',
-  'shop',
-  'merchant',
-  'money',
-  'topup',
-  'storefront',
-  'hosted',
-  'iap',
-  'errors',
-  'entitlements',
-  'sell',
-  'subscription',
-  'refund',
-  'settlement',
-  'participant',
-  'guidance',
-  'surfaces',
-];
+const commerceSubpackages = JSON.parse(
+  readFileSync(new URL('./sdk-commerce-subpackages.json', import.meta.url), 'utf8'),
+);
 
 function simpleSubpackageRollup(input, distDir, externals = ['eventemitter3', 'zod']) {
   const plugins = [

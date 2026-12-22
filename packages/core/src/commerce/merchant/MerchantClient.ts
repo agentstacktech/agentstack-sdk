@@ -22,6 +22,13 @@ import type {
   UpdateMerchantListingBody,
 } from './types';
 import { updateMerchantPolicy } from './updateMerchantPolicy';
+import {
+  deleteMerchantCoupon,
+  listCouponRegistry,
+  listMerchantCoupons,
+  upsertMerchantCoupon,
+} from './merchantCoupons';
+import { getMerchantFeatured, putMerchantFeatured } from './merchantFeatured';
 
 /** Consolidated merchant REST client — wraps standalone merchant helpers. */
 export class MerchantClient {
@@ -100,5 +107,29 @@ export class MerchantClient {
 
   updatePolicy(projectId: number, policy: ProjectCommercePolicy) {
     return updateMerchantPolicy(this.http, { projectId, ...policy });
+  }
+
+  listCoupons(projectId: number) {
+    return listMerchantCoupons(this.http, projectId);
+  }
+
+  listCouponRegistry(projectId: number) {
+    return listCouponRegistry(this.http, projectId);
+  }
+
+  upsertCoupon(projectId: number, payload: Record<string, unknown>, editingCode?: string | null) {
+    return upsertMerchantCoupon(this.http, projectId, payload, editingCode);
+  }
+
+  deleteCoupon(projectId: number, code: string) {
+    return deleteMerchantCoupon(this.http, projectId, code);
+  }
+
+  getFeatured(projectId: number) {
+    return getMerchantFeatured(this.http, projectId);
+  }
+
+  putFeatured(projectId: number, listingUuids: string[]) {
+    return putMerchantFeatured(this.http, projectId, listingUuids);
   }
 }

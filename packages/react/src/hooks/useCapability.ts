@@ -32,9 +32,22 @@ export function useCapability(
 ): UseCapabilityResult {
   const { sdk } = useSDK();
 
+  const matrix =
+    typeof sdk?.getCapabilityMatrix === 'function' ? sdk.getCapabilityMatrix() : null;
+  const registrySha =
+    typeof import.meta !== 'undefined'
+      ? String(
+          (import.meta as ImportMeta & { env?: { VITE_CAPABILITY_REGISTRY_SHA?: string } }).env
+            ?.VITE_CAPABILITY_REGISTRY_SHA ?? '',
+        )
+      : '';
+  const matrixVersion = matrix
+    ? `${matrix.semantic}:${matrix.generation}:${registrySha}`
+    : registrySha;
+
   const query = useSDKQuery<boolean>(
     sdk,
-    ['sdk-capability', projectId, capability],
+    ['sdk-capability', matrixVersion, projectId, capability],
     async () => {
       if (projectId == null || projectId <= 0) return false;
       if (!sdk.rbac?.checkCapability) return false;

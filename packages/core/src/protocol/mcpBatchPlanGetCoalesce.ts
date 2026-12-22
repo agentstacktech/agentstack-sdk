@@ -1,6 +1,9 @@
 /**
  * Conservative coalescing helper for anonymous adjacent agents.plan_get rows.
  * Named rows remain distinct so step IDs, receipts, dependencies, and references survive.
+ *
+ * @deprecated Prefer server ingress (`optimize_batch_ingress_steps` in batch_envelope.py).
+ * Client-side coalesce duplicates server behavior and can hide batch step identity bugs in tests.
  */
 
 export type McpBatchStep = {
