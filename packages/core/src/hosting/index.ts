@@ -25,6 +25,8 @@ export {
   getWorkspaceFile,
   putWorkspaceFile,
   deleteWorkspaceFile,
+  renameWorkspaceFile,
+  mkdirWorkspace,
   type WorkspaceInitParams,
   type WorkspaceFilePutParams,
 } from './workspace';

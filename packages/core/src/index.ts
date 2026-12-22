@@ -1189,6 +1189,13 @@ export type {
   PlatformDNATableWrapper,
 } from './platform-surface';
 export { buildCapabilityMatrix, flattenCapabilityMatrix } from './platform-surface';
+export {
+  buildPlatformCapabilities,
+  listDomainCapabilities,
+  readCapabilityRegistryReceiptSha,
+  resolveCapability,
+} from './platform/capabilities';
+export type { CapabilityRegistryReceipt } from './platform/capabilities';
 
 export type {
   SDKModuleCatalog,

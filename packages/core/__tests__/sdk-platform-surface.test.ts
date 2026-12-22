@@ -1,4 +1,5 @@
 import { AgentStackSDK } from '../src/sdk';
+import { listDomainCapabilities, resolveCapability } from '../src/platform/capabilities';
 import { AGENTSTACK_CORE_VERSION, SDK_VERSION } from '../src/version';
 
 describe('sdk.platform', () => {
@@ -21,6 +22,12 @@ describe('sdk.platform', () => {
     expect(sdk.platform.projects).toBe(sdk.projects);
     expect(sdk.platform.social).toBe(sdk.social);
     expect(sdk.platform.webPush).toBe(sdk.webPush);
+  });
+
+  it('platform capabilities helpers resolve matrix flags', () => {
+    expect(resolveCapability('protocol')).toBe(true);
+    const payments = listDomainCapabilities('payments', { payments: false });
+    expect(payments.find((e) => e.key === 'payments')?.enabled).toBe(false);
   });
 
   it('getCapabilityMatrix lists platform and domain entries', () => {

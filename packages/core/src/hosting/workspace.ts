@@ -88,3 +88,23 @@ export async function deleteWorkspaceFile(
 ) {
   return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.file.delete', params);
 }
+
+export async function renameWorkspaceFile(
+  client: HTTPClient,
+  params: {
+    project_id: number;
+    bucket_id?: string;
+    bucket_name?: string;
+    path: string;
+    dest_path: string;
+  },
+) {
+  return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.file.rename', params);
+}
+
+export async function mkdirWorkspace(
+  client: HTTPClient,
+  params: { project_id: number; bucket_id?: string; bucket_name?: string; path: string },
+) {
+  return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.mkdir', params);
+}
