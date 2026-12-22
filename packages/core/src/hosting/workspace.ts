@@ -22,6 +22,8 @@ export type WorkspaceFilePutParams = {
   content_base64?: string;
   storage_file_id?: string;
   git_commit?: boolean;
+  sha?: string;
+  src_path?: string;
 };
 
 /** MCP hosting.workspace.file.put wire honesty (journal_write_drift guard). */
@@ -64,14 +66,52 @@ export async function listWorkspaceFiles(
 
 export async function getWorkspaceFile(
   client: HTTPClient,
-  params: { project_id: number; bucket_id?: string; path: string },
+  params: {
+    project_id: number;
+    bucket_id?: string;
+    path: string;
+    offset?: number;
+    max_chars?: number;
+    sha?: string;
+  },
 ) {
   return mcpHostingStep<{
     content?: string;
     content_base64?: string;
     encoding?: string;
     bytes?: number;
+    truncated?: boolean;
+    next_offset?: number;
+    sha?: string;
+    inline_omitted?: boolean;
   }>(client, 'hosting.workspace.file.get', params);
+}
+
+export async function listGitLog(
+  client: HTTPClient,
+  params: {
+    project_id: number;
+    bucket_id?: string;
+    bucket_name?: string;
+    ref?: string;
+    cursor?: string;
+    limit?: number;
+    path?: string;
+    file_path?: string;
+    include_init?: boolean;
+  },
+) {
+  return mcpHostingStep<{
+    entries?: Array<{
+      sha: string;
+      committed_at?: string;
+      title?: string;
+      body?: string;
+      task_ids?: string[];
+    }>;
+    next_cursor?: string | null;
+    tip?: string;
+  }>(client, 'hosting.git.log', params);
 }
 
 export async function putWorkspaceFile(client: HTTPClient, params: WorkspaceFilePutParams) {
@@ -84,7 +124,14 @@ export async function putWorkspaceFile(client: HTTPClient, params: WorkspaceFile
 
 export async function deleteWorkspaceFile(
   client: HTTPClient,
-  params: { project_id: number; bucket_id?: string; bucket_name?: string; path: string },
+  params: {
+    project_id: number;
+    bucket_id?: string;
+    bucket_name?: string;
+    path?: string;
+    paths?: string[];
+    git_commit?: boolean;
+  },
 ) {
   return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.file.delete', params);
 }
@@ -97,6 +144,7 @@ export async function renameWorkspaceFile(
     bucket_name?: string;
     path: string;
     dest_path: string;
+    git_commit?: boolean;
   },
 ) {
   return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.file.rename', params);
@@ -107,4 +155,21 @@ export async function mkdirWorkspace(
   params: { project_id: number; bucket_id?: string; bucket_name?: string; path: string },
 ) {
   return mcpHostingStep<Record<string, unknown>>(client, 'hosting.workspace.mkdir', params);
+}
+
+export async function importWorkspaceTree(
+  client: HTTPClient,
+  params: {
+    project_id: number;
+    bucket_id?: string;
+    bucket_name?: string;
+    source_root: string;
+    paths?: string[];
+  },
+) {
+  return mcpHostingStep<{ ok?: boolean; file_count?: number }>(
+    client,
+    'hosting.workspace.import_tree',
+    params,
+  );
 }

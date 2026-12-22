@@ -558,12 +558,14 @@ export class AgentHosting {
 
   importStorageFolder(
     bucketId: string,
-    body: { project_id: number; folder_id: string },
+    body: { project_id: number; folder_id: string; plane?: 'live' | 'workspace' },
   ) {
-    return this.client.post<{ ok: boolean; files_copied: number; bytes_copied: number }>(
-      `/hosting/buckets/${bucketId}/import-storage`,
-      body,
-    );
+    return this.client.post<{
+      ok: boolean;
+      files_copied: number;
+      bytes_copied: number;
+      plane?: string;
+    }>(`/hosting/buckets/${bucketId}/import-storage`, body);
   }
 
   importArchive(

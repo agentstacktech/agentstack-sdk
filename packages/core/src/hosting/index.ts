@@ -23,10 +23,12 @@ export {
   getWorkspaceMeta,
   listWorkspaceFiles,
   getWorkspaceFile,
+  listGitLog,
   putWorkspaceFile,
   deleteWorkspaceFile,
   renameWorkspaceFile,
   mkdirWorkspace,
+  importWorkspaceTree,
   type WorkspaceInitParams,
   type WorkspaceFilePutParams,
 } from './workspace';
