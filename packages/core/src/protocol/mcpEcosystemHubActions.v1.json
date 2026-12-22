@@ -9,6 +9,8 @@
     "bots.bus.handle.list",
     "bots.bus.handle.set",
     "bots.bus.inbox",
+    "bots.bus.inbox_counts",
+    "bots.bus.inbox_operator_intake",
     "bots.bus.reply",
     "bots.bus.send",
     "bots.bus.whoami"

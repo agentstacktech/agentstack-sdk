@@ -70,7 +70,7 @@ export class CommerceFacade {
   };
 
   readonly merchant: {
-    createListing: (data: Record<string, unknown>) => Promise<unknown>;
+    createListing: MerchantClient['createListing'];
     bulkCreate: (
       projectId: number,
       body: Parameters<typeof bulkCreateListings>[2],
@@ -181,10 +181,7 @@ export class CommerceFacade {
       resolveShopSlug: (slug) => resolveShopSlug(http, slug),
     };
     this.merchant = {
-      createListing: async (data) => {
-        const response = await http.post('/commerce/merchant/listings', data);
-        return response.data?.listing ?? response.data;
-      },
+      createListing: this.merchantClient.createListing.bind(this.merchantClient),
       bulkCreate: (projectId, body) => bulkCreateListings(http, projectId, body),
       getShelfStats: (projectId) => getMerchantShelfStats(http, projectId),
       getDashboard: (projectId) => getSellerDashboard(http, projectId),

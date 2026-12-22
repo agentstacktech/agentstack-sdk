@@ -25,6 +25,12 @@ export function applyPresetInputsFromSchema(
 
   for (const [key, raw] of Object.entries(inputs)) {
     if (raw === undefined || raw === '') continue;
+    if (preset.id === 'project_transfer_v1' && key === 'transfer_project_id') {
+      const id = Number(raw);
+      if (!Number.isSafeInteger(id) || id <= 0) throw new Error('transfer_project_id_required');
+      metaAccum.transfer_project_id = id;
+      continue;
+    }
     if (GAME_STAT_KEYS.has(key)) {
       stats[key] = Number(raw) || 0;
       continue;

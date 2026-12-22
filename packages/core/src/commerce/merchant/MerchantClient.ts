@@ -27,8 +27,9 @@ import { updateMerchantPolicy } from './updateMerchantPolicy';
 export class MerchantClient {
   constructor(private readonly http: HTTPClient) {}
 
-  async createListing(data: Record<string, unknown>): Promise<unknown> {
-    const response = await this.http.post('/commerce/merchant/listings', data);
+  async createListing(data: Record<string, unknown>, projectId?: number): Promise<unknown> {
+    const path = '/commerce/merchant/listings';
+    const response = await this.http.post(projectId ? path + '?project_id=' + encodeURIComponent(projectId) : path, data);
     return response.data?.listing ?? response.data;
   }
 

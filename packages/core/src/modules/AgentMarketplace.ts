@@ -51,9 +51,10 @@ export class AgentMarketplace {
    * Create new marketplace listing
    * @deprecated Use `sdk.commerce.merchant.createListing`
    */
-  async createListing(data: CreateListingRequest): Promise<Listing> {
+  async createListing(data: CreateListingRequest, projectId?: number): Promise<Listing> {
     const row = await this.commerce.merchant.createListing(
       data as unknown as Record<string, unknown>,
+      projectId,
     );
     return row as Listing;
   }
