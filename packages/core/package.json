@@ -20,9 +20,10 @@
       "default": "./dist/diagnostics/index.esm.js"
     },
     "./cache": {
-      "types": "./src/cache/index.ts",
-      "import": "./src/cache/index.ts",
-      "default": "./src/cache/index.ts"
+      "types": "./dist/cache/index.d.ts",
+      "import": "./dist/cache/index.esm.js",
+      "require": "./dist/cache/index.js",
+      "default": "./dist/cache/index.esm.js"
     },
     "./mcp": {
       "types": "./dist/mcp/index.d.ts",
