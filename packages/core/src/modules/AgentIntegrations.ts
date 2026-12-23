@@ -236,7 +236,7 @@ export class AgentIntegrations {
       duplicate?: boolean;
       matched?: number;
       error?: string;
-    }>('/integrations/connections/test-hook', body);
+    }>('/integrations/connections/test-hook', { confirmed: true, ...body });
   }
 
   revealSecrets(connectionId: string) {
@@ -267,13 +267,16 @@ export class AgentIntegrations {
       key?: string;
       generated?: boolean;
       secret?: string | null;
-    }>(`/integrations/connections/${connectionId}/rotate-secret/generate`, {});
+    }>(`/integrations/connections/${connectionId}/rotate-secret/generate`, {
+      confirmed: true,
+    });
   }
 
   pollConnection(connectionId: string) {
     return this.client.post<Record<string, unknown>>(
       `/integrations/connections/${connectionId}/poll`,
       {},
+      { params: { confirmed: true } },
     );
   }
 
@@ -325,6 +328,7 @@ export class AgentIntegrations {
         params: {
           project_id: projectId,
           owner_kind: scope?.owner_kind ?? 'project',
+          confirmed: true,
           ...(scope?.user_id != null ? { user_id: scope.user_id } : {}),
         },
       },
@@ -341,6 +345,7 @@ export class AgentIntegrations {
           project_id: projectId,
           target_url: params.target_url,
           event_type: params.event_type ?? 'replay',
+          confirmed: true,
         },
       },
     );
@@ -360,7 +365,7 @@ export class AgentIntegrations {
     return this.client.post<{ processed: number; outcomes: unknown[] }>(
       '/integrations/deliveries/process-batch',
       {},
-      { params: { limit } },
+      { params: { limit, confirmed: true } },
     );
   }
 
@@ -403,6 +408,7 @@ export class AgentIntegrations {
         params: {
           project_id: projectId,
           owner_kind: scope?.owner_kind ?? 'project',
+          confirmed: true,
           ...(scope?.user_id != null ? { user_id: scope.user_id } : {}),
         },
       },
@@ -662,7 +668,9 @@ export class AgentIntegrations {
       hook_url: string;
       auto_activated?: boolean;
       activation?: Record<string, unknown>;
-    }>(`/integrations/connections/${connectionId}/activate-webhook`, {});
+    }>(`/integrations/connections/${connectionId}/activate-webhook`, {
+      confirmed: true,
+    });
   }
 
   updateConnection(
@@ -691,8 +699,11 @@ export class AgentIntegrations {
       subject?: string;
       text?: string;
       limit?: number;
+      confirmed?: boolean;
     },
   ) {
+    const payload =
+      body.op === 'send' ? { confirmed: true, ...body } : body;
     return this.client.post<{
       provider: string;
       op: string;
@@ -700,7 +711,7 @@ export class AgentIntegrations {
       id?: string;
       text?: string;
       sent?: boolean;
-    }>(`/integrations/connections/${encodeURIComponent(connectionId)}/mailbox`, body);
+    }>(`/integrations/connections/${encodeURIComponent(connectionId)}/mailbox`, payload);
   }
 
   /** Publish / thread / delete / draft on a connected X account (provider=x). */
@@ -729,8 +740,10 @@ export class AgentIntegrations {
       status?: string;
       idempotency_key?: string;
       dry_run?: boolean;
+      confirmed?: boolean;
     },
   ) {
+    const payload = body.dry_run ? body : { confirmed: true, ...body };
     return this.client.post<{
       provider: string;
       op: string;
@@ -742,7 +755,7 @@ export class AgentIntegrations {
       deleted?: boolean;
       provider_media_ids?: string[];
       content_item_id?: string;
-    }>(`/integrations/connections/${encodeURIComponent(connectionId)}/social-post`, body);
+    }>(`/integrations/connections/${encodeURIComponent(connectionId)}/social-post`, payload);
   }
 
   contentItemList(projectId: number, params?: { limit?: number; offset?: number }) {

@@ -267,7 +267,7 @@ export interface McpSessionSetupLadderPhase {
 
 /** Mandatory session order (auth → project → context → work). Parity with ``session_setup_ladder_steps``. */
 export function sessionSetupLadderPhases(): McpSessionSetupLadderPhase[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        return [
     { phase: 1, id: 'authenticate', title: 'Authenticate' },
     { phase: 2, id: 'project', title: 'Select or create project', recipeId: 'mcp_session_setup' },
     { phase: 3, id: 'bind_context', title: 'Bind context.project_id' },
@@ -298,7 +298,7 @@ export interface McpClosedLoopLadderStep {
 
 /** Parity with onboarding bundle ``closed_loop_ladder``. */
 export function closedLoopLadderSteps(): McpClosedLoopLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
     {
       step: 0,
       stepId: 'session',
@@ -513,7 +513,7 @@ export const WORK_GRAPH_WHEN_BLOCKED = {
   idle: "Orchestrator graph has no tasks yet (revision 0) — valid idle; seed with agents.plan_propose or agents.plan_patch before claim/execute.",
   needs_seed: "Graph revision > 0 but task list is empty — propose or patch a plan; do not run plan_recovery_scan against an intentionally empty graph.",
   fleet_skipped: "Fleet was not loaded for this work_next call (compact/rank-only path) — not the same as no_compatible_agent; load fleet or use full work_next when matching agents to tasks.",
-  mcp_sync_heavy_limit: "More than one heavy_llm or CPU-heavy MCP step in a single sync execute — run one heavy action per batch or set options.async=true and poll discovery.job_status. Do not stack diagnostics.report_attach, bots.bus.deliver, scheduler.list_tasks, or hosting.deploy_files.",
+  mcp_sync_heavy_limit: "More than one heavy_llm or CPU-heavy MCP step in a single sync execute — run one heavy action per batch or set options.async=true and poll discovery.job_status. Do not stack diagnostics.report_attach, bots.bus.deliver, or hosting.deploy_files. scheduler.list_tasks is coalesced on the server but still DNA-heavy — prefer one per batch, not parallel with other list planes.",
 } as const
 
 /** agents.work_next when_blocked trilingual — parity with work_graph_instruction_atoms */
@@ -838,7 +838,7 @@ export function httpBootstrapLadderSteps(apiBase = ''): McpHttpBootstrapLadderSt
 
 /** Parity with onboarding bundle ``discovery_ladder`` (relative paths). */
 export function discoveryLadderSteps(): McpDiscoveryLadderStep[] {
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  return [
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        return [
     {
       step: 0,
       label: 'Session probe',
