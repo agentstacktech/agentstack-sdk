@@ -575,6 +575,8 @@ export class AgentHosting {
       project_id: number;
       source_url?: string;
       content_base64?: string;
+      export_grant?: string;
+      source_fetch_headers?: Record<string, string>;
       mode?: 'merge' | 'replace';
       confirm_site_replace?: boolean;
       confirm_prune?: boolean;
@@ -588,6 +590,21 @@ export class AgentHosting {
       { ...body, project_id: projectId },
       { skipBatching: true, skipCache: true },
     );
+  }
+
+  exportArchive(projectId: number, bucketId: string, body?: { release_uuid?: string }) {
+    return this.client.post<{
+      success: boolean;
+      download_url: string;
+      sha256: string;
+      file_count: number;
+      bytes: number;
+      download_headers?: Record<string, string>;
+      import_hint?: { action: string; params: Record<string, unknown> };
+    }>(`/hosting/buckets/${bucketId}/export-archive`, {
+      project_id: projectId,
+      ...(body || {}),
+    });
   }
 
   /**

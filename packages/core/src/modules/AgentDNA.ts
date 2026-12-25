@@ -251,6 +251,20 @@ export class AgentDNA {
   }
 
   /**
+   * Write secrets to the protected column. DNA PUT ignores `protected`.
+   */
+  async updateProtected<T = any>(
+    table: string,
+    uuid: string,
+    protectedData: Record<string, unknown>
+  ): Promise<DNAEntity<T>> {
+    const response = await this.client.put(`/dna/${table}/${uuid}/protected`, {
+      protected: protectedData,
+    });
+    return response.data?.entity || response.data;
+  }
+
+  /**
    * Patch one path under project.data (REST PATCH /projects/{id}/data).
    *
    * There is no `PATCH /dna/{table}/{uuid}` route. Do not pass a table name.

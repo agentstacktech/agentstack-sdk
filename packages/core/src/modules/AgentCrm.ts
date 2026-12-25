@@ -63,10 +63,18 @@ export class AgentCrm {
       }));
   }
 
-  listBoard(projectId: number, pipelineId?: string) {
-    const qs = pipelineId ? `?pipeline_id=${encodeURIComponent(pipelineId)}` : '';
+  listBoard(
+    projectId: number,
+    opts?: { pipelineId?: string; projection?: 'summary' | 'full' },
+  ) {
+    const params = new URLSearchParams();
+    const pipelineId = opts?.pipelineId;
+    if (pipelineId) params.set('pipeline_id', pipelineId);
+    params.set('projection', opts?.projection ?? 'full');
+    const qs = params.toString();
+    const suffix = qs ? `?${qs}` : '';
     return this.client
-      .get<unknown>(`/projects/${projectId}/crm/board${qs}`)
+      .get<unknown>(`/projects/${projectId}/crm/board${suffix}`)
       .then((response) => ({
         ...response,
         data: parseCrmBoardResponse(response.data),
@@ -77,6 +85,23 @@ export class AgentCrm {
     return this.client.post<{ deal: unknown }>(
       `/projects/${projectId}/crm/deals`,
       deal,
+    );
+  }
+
+  updateDeal(
+    projectId: number,
+    dealId: string,
+    patch: Record<string, unknown> & { expected_rev?: number },
+  ) {
+    const { expected_rev: expectedRev, ...body } = patch;
+    const headers: Record<string, string> = {};
+    if (expectedRev != null) {
+      headers['If-Match'] = `"${expectedRev}"`;
+    }
+    return this.client.patch<{ deal: unknown; success?: boolean }>(
+      `/projects/${projectId}/crm/deals/${encodeURIComponent(dealId)}`,
+      body,
+      Object.keys(headers).length ? { headers } : undefined,
     );
   }
 
@@ -167,10 +192,19 @@ export class AgentCrm {
     );
   }
 
-  importContacts(projectId: number, contacts: Record<string, unknown>[], source = 'import') {
+  importContacts(
+    projectId: number,
+    contacts: Record<string, unknown>[],
+    opts?: { source?: string; idempotency_key?: string },
+  ) {
+    const source = opts?.source ?? 'import';
     return this.client.post<{ created: number; updated: number; total: number }>(
       `/projects/${projectId}/crm/contacts/import`,
-      { contacts, source },
+      {
+        contacts,
+        source,
+        ...(opts?.idempotency_key ? { idempotency_key: opts.idempotency_key } : {}),
+      },
     );
   }
 
