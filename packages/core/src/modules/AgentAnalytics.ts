@@ -179,6 +179,7 @@ export class AgentAnalytics {
     period?: AnalyticsPeriod;
     include?: AnalyticsSliceName[];
     compare?: 'previous_period';
+    crm_raw?: boolean;
   }): Promise<ProjectAnalyticsSnapshot> {
     const include = (params.include ?? DEFAULT_INCLUDE).join(',');
     const response = await this.client.get(
@@ -187,6 +188,7 @@ export class AgentAnalytics {
         period: params.period ?? '30d',
         include,
         compare: params.compare ?? 'previous_period',
+        ...(params.crm_raw ? { crm_raw: true } : {}),
       },
     );
     const body = response.data;
