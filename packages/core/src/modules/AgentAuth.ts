@@ -1684,21 +1684,31 @@ export class AgentAuth extends SimpleEventEmitter {
     currentPassword: string;
     newPassword: string;
   }): Promise<{ success: boolean; message: string }> {
-    return await this.errorHandler.executeWithErrorHandling(async () => {
-      try {
-        // Convert camelCase to snake_case for backend
-        const backendData = {
-          current_password: data.currentPassword,
-          new_password: data.newPassword
-        };
-        const response = await retryManager.executeWithRetry(
-          () => this.client.post('/auth/change-password', backendData)
-        );
-        return response.data;
-      } catch (error) {
-        throw this.transformError(error);
+    // Live handler reads camelCase; snake_case is accepted after the dual-key patch.
+    // Password rotation is not retry-safe: a committed write plus a lost response
+    // must surface as unknown, not a second POST.
+    const backendData = {
+      currentPassword: data.currentPassword,
+      newPassword: data.newPassword,
+      current_password: data.currentPassword,
+      new_password: data.newPassword,
+    };
+    try {
+      const response = await retryManager.executeWithRetry(
+        () =>
+          this.client.post('/auth/change-password', backendData, {
+            retry: { maxAttempts: 0 },
+          }),
+        { maxRetries: 0 },
+      );
+      const payload = response?.data as { success?: boolean; message?: string } | undefined;
+      if (!payload || payload.success !== true) {
+        throw new Error(payload?.message || 'Password change did not return a success receipt');
       }
-    }, { operation: 'changePassword' }) as Promise<{ success: boolean; message: string }>;
+      return { success: true, message: String(payload.message || 'Password changed successfully') };
+    } catch (error) {
+      throw this.transformError(error);
+    }
   }
 
   async getPasswordSetupStatus(token: string): Promise<{

@@ -584,16 +584,37 @@ describe('AgentAuth', () => {
       const expectedResponse = { message: 'Password changed successfully' };
 
       mockHttpClient.post.mockResolvedValueOnce({
-        data: expectedResponse,
+        data: { success: true, ...expectedResponse },
       });
 
       const result = await auth.changePassword(passwordData);
 
-      expect(mockHttpClient.post).toHaveBeenCalledWith('/auth/change-password', {
-        current_password: passwordData.currentPassword,
-        new_password: passwordData.newPassword,
+      expect(mockHttpClient.post).toHaveBeenCalledTimes(1);
+      expect(mockHttpClient.post).toHaveBeenCalledWith(
+        '/auth/change-password',
+        {
+          currentPassword: passwordData.currentPassword,
+          newPassword: passwordData.newPassword,
+          current_password: passwordData.currentPassword,
+          new_password: passwordData.newPassword,
+        },
+        { retry: { maxAttempts: 0 } },
+      );
+      expect(result).toEqual({ success: true, message: expectedResponse.message });
+    });
+
+    it('does not treat a missing success receipt as password change success', async () => {
+      mockHttpClient.post.mockResolvedValueOnce({
+        data: { message: 'Password changed successfully' },
       });
-      expect(result).toEqual(expectedResponse);
+
+      await expect(
+        auth.changePassword({
+          currentPassword: 'oldpassword',
+          newPassword: 'newpassword',
+        }),
+      ).rejects.toThrow();
+      expect(mockHttpClient.post).toHaveBeenCalledTimes(1);
     });
   });
 

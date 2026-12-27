@@ -10,7 +10,7 @@ const OPERATOR_CATEGORIES = new Set<string>(["admin"]);
 
 const OPERATOR_PREFIXES: string[] = ["social.admin.","rest.admin.","agentnet.admin.","grants.","fundraising."];
 
-const OPERATOR_ACTIONS = new Set<string>(["integrations.get_platform_diagnostics","scheduler.get_all_db_tasks"]);
+const OPERATOR_ACTIONS = new Set<string>(["integrations.get_platform_diagnostics","scheduler.get_all_db_tasks","storage.admin_reconcile","storage.admin_scan","operators.destructive_consent.begin","operators.destructive_consent.grant","diagnostics.reports.reconcile_open_manifest","diagnostics.reports.reconcile_resolved_wg_leaves","diagnostics.reports.reconcile_projections","knowledge.access.grant"]);
 
 const SUMMARY_OPERATOR_TOKENS: string[] = ["ecosystem owner","platform admin","operator:","(admin)"];
 

@@ -108,6 +108,13 @@ export class AgentBots {
     botId: string,
     body: {
       mode: string;
+      /** Omit to preserve. Pass an empty object to turn off the customer desk. */
+      customer_desk?: {
+        topic: string;
+        channels: string[];
+        handle: string;
+        sales?: boolean;
+      } | Record<string, never>;
       /** Pass null to clear; omit to leave unchanged on the server. */
       agent_uuid?: string | null;
       logic_id?: string | null;
