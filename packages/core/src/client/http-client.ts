@@ -1693,6 +1693,14 @@ export class HTTPClient extends SimpleEventEmitter {
 
         if (isDecodeFailure && !(config as RequestConfig & { __bodyDecodeRetry?: boolean }).__bodyDecodeRetry) {
           this.assertConfigRequestIdentityCurrent(config);
+          const retryCfg = this.buildRetryConfig(config.retry);
+          const method = String(config.method || 'GET').toUpperCase();
+          const transportRetryOff = retryCfg.maxAttempts === 0;
+          const mutationNoReplay =
+            transportRetryOff || (method !== 'GET' && method !== 'HEAD');
+          if (mutationNoReplay) {
+            throw error;
+          }
           logger.warn('parseResponse decode failed, retrying full HTTP request once', {
             url,
             error: msg,

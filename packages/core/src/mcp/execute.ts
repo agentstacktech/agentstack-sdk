@@ -676,7 +676,10 @@ export async function mcpExecute(
       (steps[0]?.params ?? undefined) as { wait?: boolean; use_llm?: boolean } | undefined,
       MCP_SYNC_BATCH_CLIENT_TIMEOUT_MS,
     );
-  const maxAttempts = Math.max(1, opts.maxAttempts ?? 4);
+  const configuredMaxAttempts = opts.maxAttempts ?? 4;
+  const maxAttempts =
+    configuredMaxAttempts === 0 ? 1 : Math.max(1, configuredMaxAttempts);
+  const retryUnreadableResponses = configuredMaxAttempts !== 0;
   let delayMs = 1000;
   let lastRaw: unknown = null;
   let lastStatus: number | undefined;
@@ -780,7 +783,7 @@ export async function mcpExecute(
         };
       }
       if (responseParseFailed) {
-        if (attempt < maxAttempts - 1) {
+        if (retryUnreadableResponses && attempt < maxAttempts - 1) {
           const sleepResult = await sleepWithinMcpDeadline(delayMs, deadlineAt, opts.signal);
           if (sleepResult === 'aborted') {
             return abortedExecuteResult(

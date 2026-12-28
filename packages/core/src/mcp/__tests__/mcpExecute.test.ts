@@ -287,6 +287,34 @@ describe('mcpExecute', () => {
     }
   });
 
+  it('does not retry agentstack.execute when maxAttempts is 0 and JSON decode fails', async () => {
+    let calls = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response('not-json', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    try {
+      const out = await mcpExecute([{ action: 'projects.get_data', params: { project_id: 1 } }], {
+        mcpUrl: 'https://agentstack.tech/mcp',
+        token: 'tok',
+        projectId: 1,
+        maxAttempts: 0,
+      });
+      expect(calls).toBe(1);
+      expect(out.ok).toBe(false);
+      expect(['mcp_execute_response_unreadable', 'mcp_execute_outcome_unknown']).toContain(
+        out.error_code,
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   it('bounds read retry-after by one total operation deadline', async () => {
     jest.useFakeTimers();
     let calls = 0;
