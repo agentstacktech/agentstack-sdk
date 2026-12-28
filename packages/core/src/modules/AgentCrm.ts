@@ -185,10 +185,24 @@ export class AgentCrm {
     );
   }
 
-  startSdrRun(projectId: number, contactId: string, prompt?: string) {
-    return this.client.post<{ started: boolean; run?: unknown }>(
+  startSdrRun(
+    projectId: number,
+    contactId: string,
+    prompt?: string,
+    opts?: { idempotency_key?: string },
+  ) {
+    const body: { prompt?: string; idempotency_key?: string } = {};
+    if (prompt) body.prompt = prompt;
+    if (opts?.idempotency_key) body.idempotency_key = opts.idempotency_key;
+    return this.client.post<{
+      started: boolean;
+      duplicate?: boolean;
+      run_uuid?: string;
+      run_status?: string;
+      run?: unknown;
+    }>(
       `/projects/${projectId}/crm/contacts/${encodeURIComponent(contactId)}/sdr-run`,
-      prompt ? { prompt } : {},
+      body,
     );
   }
 
