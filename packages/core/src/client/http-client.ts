@@ -1317,6 +1317,17 @@ export class HTTPClient extends SimpleEventEmitter {
     return this.activeSwitchGeneration;
   }
 
+  /** Current switch epoch — stale mint/switch responses must not persist after a bump. */
+  public getActiveSwitchGeneration(): number {
+    return this.activeSwitchGeneration;
+  }
+
+  /** True when `stamped` is still the active workspace switch generation. */
+  public isSwitchGenerationCurrent(stamped: number): boolean {
+    if (!Number.isFinite(stamped)) return false;
+    return stamped >= this.activeSwitchGeneration;
+  }
+
   private isStaleSwitchGeneration(config?: RequestConfig): boolean {
     const stamped = config?.switchGeneration;
     if (stamped == null || !Number.isFinite(stamped)) return false;

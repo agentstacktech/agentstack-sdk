@@ -717,6 +717,92 @@ describe('AgentAuth', () => {
     });
   });
 
+  describe('switchProject', () => {
+    it('does not persist session when switch generation moved during mint poll', async () => {
+      let gen = 1;
+      mockHttpClient.getActiveSwitchGeneration = jest.fn(() => gen);
+      mockHttpClient.isSwitchGenerationCurrent = jest.fn((stamped: number) => stamped >= gen);
+      mockHttpClient.beginAuthCriticalSection = jest.fn();
+      mockHttpClient.endAuthCriticalSection = jest.fn();
+      mockHttpClient.setAuthToken = jest.fn();
+      mockHttpClient.post.mockImplementation(async () => {
+        gen = 2;
+        return {
+          data: {
+            success: true,
+            access_token: 'aaa.bbb.ccc',
+            project_id: 2,
+            session: {
+              user_token: 'aaa.bbb.ccc',
+              user_id: 2,
+              project_id: 2,
+              permissions: [],
+            },
+          },
+        };
+      });
+
+      await expect(auth.switchProject(2)).rejects.toThrow(/superseded/i);
+      expect(mockHttpClient.setAuthToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('login', () => {
+    it('does not persist session when switch generation moved during mint poll', async () => {
+      let gen = 1;
+      mockHttpClient.getActiveSwitchGeneration = jest.fn(() => gen);
+      mockHttpClient.isSwitchGenerationCurrent = jest.fn((stamped: number) => stamped >= gen);
+      mockHttpClient.setAuthToken = jest.fn();
+      mockHttpClient.post.mockImplementation(async () => {
+        gen = 2;
+        return {
+          data: {
+            success: true,
+            session: {
+              user_token: 'aaa.bbb.ccc',
+              user_id: 2,
+              project_id: 2,
+              permissions: [],
+            },
+          },
+        };
+      });
+
+      await expect(auth.login({ email: 'a@b.c', password: 'x', project_id: 1 })).rejects.toThrow(/superseded/i);
+      expect(mockHttpClient.setAuthToken).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('loginByUserApiKey', () => {
+    it('does not persist session when switch generation moved during mint poll', async () => {
+      let gen = 1;
+      mockHttpClient.getActiveSwitchGeneration = jest.fn(() => gen);
+      mockHttpClient.isSwitchGenerationCurrent = jest.fn((stamped: number) => stamped >= gen);
+      mockHttpClient.beginAuthCriticalSection = jest.fn();
+      mockHttpClient.endAuthCriticalSection = jest.fn();
+      mockHttpClient.setAuthToken = jest.fn();
+      mockHttpClient.post.mockImplementation(async () => {
+        gen = 2;
+        return {
+          data: {
+            success: true,
+            access_token: 'aaa.bbb.ccc',
+            project_id: 2,
+            session: {
+              user_token: 'aaa.bbb.ccc',
+              user_id: 2,
+              project_id: 2,
+              permissions: [],
+            },
+          },
+        };
+      });
+
+      await expect(auth.loginByUserApiKey('ask_test_key')).rejects.toThrow(/superseded/i);
+      expect(mockHttpClient.setAuthToken).not.toHaveBeenCalled();
+    });
+  });
+
   describe('OAuth Management', () => {
     it('should get OAuth providers', async () => {
       const expectedResponse = {

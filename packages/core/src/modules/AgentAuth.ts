@@ -398,6 +398,10 @@ export class AgentAuth extends SimpleEventEmitter {
         let response: { data?: any } | null = null;
         let lastErr: unknown = null;
         const mintDeadline = Date.now() + loginTimeoutMs;
+        const switchGenAtStart =
+          typeof this.client.getActiveSwitchGeneration === 'function'
+            ? this.client.getActiveSwitchGeneration()
+            : 0;
 
         for (let attempt = 0; attempt < maxMintPolls; attempt++) {
           if (Date.now() >= mintDeadline) {
@@ -558,6 +562,14 @@ export class AgentAuth extends SimpleEventEmitter {
         }
 
         if (data.success && data.session) {
+          if (
+            typeof this.client.isSwitchGenerationCurrent === 'function' &&
+            !this.client.isSwitchGenerationCurrent(switchGenAtStart)
+          ) {
+            throw new ValidationError(
+              'Login response superseded by a newer workspace hop',
+            );
+          }
           // Convert AgentStack session response to AuthTokens format
           const session = data.session;
           // ✅ CRITICAL: Use user_token for Authorization header (it's a valid JWT)
@@ -823,7 +835,13 @@ export class AgentAuth extends SimpleEventEmitter {
     const loginTimeoutMs = 60_000;
     const maxMintPolls = 20;
     const mintDeadline = Date.now() + loginTimeoutMs;
+    const switchGenAtStart =
+      typeof this.client.getActiveSwitchGeneration === 'function'
+        ? this.client.getActiveSwitchGeneration()
+        : 0;
     let lastErr: unknown = null;
+    this.client.beginAuthCriticalSection?.(loginTimeoutMs);
+    try {
     for (let attempt = 0; attempt < maxMintPolls; attempt++) {
       if (Date.now() >= mintDeadline) break;
       try {
@@ -859,7 +877,15 @@ export class AgentAuth extends SimpleEventEmitter {
         }
         const data = response.data as Record<string, unknown>;
         if (data?.success && data?.session) {
-          await this.persistSessionFromLoginResponse(data);
+          if (
+            typeof this.client.isSwitchGenerationCurrent === 'function' &&
+            !this.client.isSwitchGenerationCurrent(switchGenAtStart)
+          ) {
+            throw new ValidationError(
+              'Login-by-key response superseded by a newer workspace hop',
+            );
+          }
+          await this.persistSessionFromLoginResponse(data, switchGenAtStart);
         }
         return data;
       } catch (err: any) {
@@ -890,6 +916,9 @@ export class AgentAuth extends SimpleEventEmitter {
       }
     }
     throw this.transformError(lastErr);
+    } finally {
+      this.client.endAuthCriticalSection?.();
+    }
   }
 
   /**
@@ -953,6 +982,10 @@ export class AgentAuth extends SimpleEventEmitter {
     const switchTimeoutMs = 60_000;
     const maxPolls = 20;
     const deadline = Date.now() + switchTimeoutMs;
+    const switchGenAtStart =
+      typeof this.client.getActiveSwitchGeneration === 'function'
+        ? this.client.getActiveSwitchGeneration()
+        : 0;
     let lastErr: unknown = null;
     let mintPollBeaconEmitted = false;
     this.client.beginAuthCriticalSection?.(switchTimeoutMs);
@@ -1010,7 +1043,15 @@ export class AgentAuth extends SimpleEventEmitter {
           continue;
         }
         if (data?.success) {
-          await this.persistSessionFromLoginResponse(data);
+          if (
+            typeof this.client.isSwitchGenerationCurrent === 'function' &&
+            !this.client.isSwitchGenerationCurrent(switchGenAtStart)
+          ) {
+            throw new ValidationError(
+              'Project switch response superseded by a newer workspace hop',
+            );
+          }
+          await this.persistSessionFromLoginResponse(data, switchGenAtStart);
           this.client.markRecentLoginSuccess?.();
           const session = (data.session || {}) as Record<string, unknown>;
           return {
@@ -1066,7 +1107,19 @@ export class AgentAuth extends SimpleEventEmitter {
   /**
    * Attach mint/login JSON to SDK client + auth state (password login + login-by-key).
    */
-  async persistSessionFromLoginResponse(data: Record<string, unknown>): Promise<AuthTokens> {
+  async persistSessionFromLoginResponse(
+    data: Record<string, unknown>,
+    expectedSwitchGeneration?: number,
+  ): Promise<AuthTokens> {
+    if (
+      expectedSwitchGeneration !== undefined &&
+      typeof this.client.isSwitchGenerationCurrent === 'function' &&
+      !this.client.isSwitchGenerationCurrent(expectedSwitchGeneration)
+    ) {
+      throw new ValidationError(
+        'Session persist superseded by a newer workspace hop',
+      );
+    }
     const session = data.session as Record<string, unknown>;
     if (!session || typeof session !== 'object') {
       throw new Error('Login failed: missing session');
@@ -1697,7 +1750,7 @@ export class AgentAuth extends SimpleEventEmitter {
       const response = await retryManager.executeWithRetry(
         () =>
           this.client.post('/auth/change-password', backendData, {
-            retry: { maxAttempts: 0 },
+            retry: { maxAttempts: 0, delay: 0 },
           }),
         { maxRetries: 0 },
       );
@@ -2116,6 +2169,10 @@ export class AgentAuth extends SimpleEventEmitter {
     mfa_method?: string;
     mfa_code?: string;
   }): Promise<Record<string, unknown>> {
+    const switchGenAtStart =
+      typeof this.client.getActiveSwitchGeneration === 'function'
+        ? this.client.getActiveSwitchGeneration()
+        : 0;
     const response = await this.client.post('/auth/email-otp/login', body, {
       skipAuthStateCheck: true,
       timeout: 60_000,
@@ -2131,7 +2188,7 @@ export class AgentAuth extends SimpleEventEmitter {
     // Same store as password login. The JWT stays valid across a process
     // restart because the server stamped data.sessions[jti] before HTTP 200.
     if (data?.success && data?.access_token && data?.session) {
-      await this.persistSessionFromLoginResponse(data);
+      await this.persistSessionFromLoginResponse(data, switchGenAtStart);
     }
     return data;
   }
