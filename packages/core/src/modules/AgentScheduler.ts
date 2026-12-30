@@ -157,7 +157,10 @@ export class AgentScheduler {
     message: string;
   }> {
     const project_id = projectId || this.client.getConfig().projectId;
-    const response = await this.client.post(`/scheduler/tasks/${taskId}/execute`, {}, { params: { project_id } });
+    const response = await this.client.post(`/scheduler/tasks/${taskId}/execute`, {}, {
+      params: { project_id },
+      idempotencyKey: `scheduler-execute-${project_id || 'none'}-${taskId}`,
+    });
     return response.data;
   }
 

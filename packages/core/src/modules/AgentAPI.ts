@@ -451,7 +451,9 @@ export class AgentAPI {
     user_id: number;
     work_graph_path?: string;
   }> {
-    const response = await this.client.post(`/projects/${projectId}/join`, {});
+    const response = await this.client.post(`/projects/${projectId}/join`, {}, {
+      idempotencyKey: `join-project-${projectId}`,
+    });
     return response.data;
   }
 

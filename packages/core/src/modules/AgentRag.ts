@@ -19,14 +19,17 @@ import type {
 
 function scopedQuery(
   opts?: RagRequestOpts,
-  extra?: Record<string, string | AbortSignal>,
-): Record<string, string | AbortSignal> | undefined {
-  const q: Record<string, string | AbortSignal> = { ...(extra ?? {}) };
+  extra?: Record<string, string | boolean | AbortSignal>,
+): Record<string, string | boolean | AbortSignal> | undefined {
+  const q: Record<string, string | boolean | AbortSignal> = { ...(extra ?? {}) };
   if (opts?.homeProjectId) {
     q.home_project_id = String(opts.homeProjectId);
   }
   if (opts?.signal) {
     q.signal = opts.signal;
+  }
+  if (opts?.skipCache) {
+    q.skipCache = true;
   }
   return Object.keys(q).length ? q : undefined;
 }

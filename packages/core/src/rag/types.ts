@@ -201,4 +201,5 @@ export type RagBatchIngestResult = {
 export type RagRequestOpts = {
   homeProjectId?: number;
   signal?: AbortSignal;
+  skipCache?: boolean;
 };
