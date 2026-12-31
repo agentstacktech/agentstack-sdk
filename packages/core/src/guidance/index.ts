@@ -17,6 +17,7 @@ export * from './domain/rebuildPathStateFromEvents';
 export * from './engine/runPathReducer';
 export * from './store/IPathStore';
 export * from './store/LocalPathStore';
+export * from './store/pathStorageScope';
 export * from './store/normalizePathSessionIndex';
 /** @deprecated Use `GuidanceClient` / `pathServerSync` — see `RemotePathStore` JSDoc. */
 export * from './store/RemotePathStore';

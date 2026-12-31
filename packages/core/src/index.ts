@@ -403,6 +403,9 @@ export type {
   AgentRunSpecLike,
 } from './modules/agentRunTypes';
 export { AgentWebhooks } from './modules/AgentWebhooks';
+export type {
+  ContentTargetState, ContentCard, ContentList, ContentTarget, ContentItem, ContentPatch, ContentPreview,
+} from './modules/AgentIntegrations';
 export { AgentIntegrations, buildIntegrationHookCurl } from './modules/AgentIntegrations';
 export { AgentBots } from './modules/AgentBots';
 export type {

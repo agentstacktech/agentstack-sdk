@@ -758,18 +758,19 @@ export class AgentIntegrations {
     }>(`/integrations/connections/${encodeURIComponent(connectionId)}/social-post`, payload);
   }
 
-  contentItemList(projectId: number, params?: { limit?: number; offset?: number }) {
-    return this.client.get<{
-      project_id: number;
-      items: unknown[];
-      live_channels?: string[];
-      channel_limits?: Record<string, number>;
-      require_approval?: boolean;
-    }>(`/projects/${projectId}/content/items`, { params });
+  contentItemList(projectId: number, params?: {
+    limit?: number; offset?: number; stage?: string; campaign?: string; connection_id?: string;
+    publish_from?: string; publish_to?: string; needs_action?: boolean; request_id?: string;
+    connection_ids?: string[]; include_destinations?: boolean; history_after?: number;
+  }) {
+    const { connection_ids, ...query } = params || {};
+    const connections = (connection_ids || []).map(id => `connection_ids=${encodeURIComponent(id)}`).join('&');
+    const path = `/projects/${projectId}/content/items${connections ? `?${connections}` : ''}`;
+    return this.client.get<ContentList & { project_id: number }>(path, { params: query });
   }
 
   contentItemGet(projectId: number, itemId: string) {
-    return this.client.get<Record<string, unknown>>(
+    return this.client.get<ContentItem>(
       `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}`,
     );
   }
@@ -777,6 +778,9 @@ export class AgentIntegrations {
   contentItemUpsert(
     projectId: number,
     body: {
+      item_id?: string;
+      request_id?: string;
+      rev?: number;
       title?: string;
       body: string;
       publish_at?: string;
@@ -793,18 +797,31 @@ export class AgentIntegrations {
   contentItemPatch(
     projectId: number,
     itemId: string,
-    body: { rev: number; patch: Record<string, unknown> },
+    body: { rev: number; patch: ContentPatch | Record<string, unknown> },
   ) {
-    return this.client.patch<Record<string, unknown>>(
+    return this.client.patch<ContentItem>(
       `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}`,
       body,
+    );
+  }
+
+  contentItemPreview(
+    projectId: number,
+    itemId: string,
+    body: { rev: number; target_id: string; patch?: ContentPatch; publish_at?: string; time_zone?: string; nearest?: boolean },
+  ) {
+    return this.client.post<ContentPreview>(
+      `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}/preview`, body,
     );
   }
 
   contentItemSchedule(
     projectId: number,
     itemId: string,
-    body: { rev: number; target_index: number; publish_at: string },
+    body: {
+      rev: number; target_index?: number; target_id?: string; publish_at: string;
+      approval_digest?: string; approvals?: Record<string, string>; time_zone?: string; nearest?: boolean;
+    },
   ) {
     return this.client.post<Record<string, unknown>>(
       `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}/schedule`,
@@ -812,14 +829,114 @@ export class AgentIntegrations {
     );
   }
 
+  contentItemReconcile(
+    projectId: number,
+    itemId: string,
+    body: { rev: number; target_id: string; provider_ref?: string; evidence_url?: string; reason?: string },
+  ) {
+    return this.client.post<ContentItem>(
+      `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}/reconcile`, body,
+    );
+  }
+
   contentItemCancel(
     projectId: number,
     itemId: string,
-    body: { rev: number; target_index: number },
+    body: { rev: number; target_index?: number; target_id?: string },
   ) {
     return this.client.post<Record<string, unknown>>(
       `/projects/${projectId}/content/items/${encodeURIComponent(itemId)}/cancel`,
       body,
     );
   }
+}
+
+/** Shared wire types for content.item.* and the project content REST endpoints. */
+export interface ContentTargetState {
+  visibility?: string;
+  lease_until?: string | null;
+  send_started_at?: string | null;
+  accepted?: boolean;
+  approved?: boolean;
+  retries?: number;
+  target_id?: string;
+  connection_id?: string;
+  channel?: string;
+  status?: string;
+  outcome?: string;
+  last_error?: string | null;
+  publish_at?: string | null;
+  next_action_at?: string | null;
+}
+export interface ContentCard {
+  item_id: string;
+  title?: string;
+  body_preview?: string;
+  rev?: number;
+  next_publish_at?: string | null;
+  target_states?: ContentTargetState[];
+}
+export interface ContentList {
+  paused?: boolean;
+  diagnostics?: (Record<'materials' | 'approved' | 'manual' | 'accepted' | 'delivered' | 'public' |
+    'failed' | 'unknown' | 'partial' | 'ready' | 'retries' | 'overdue' | 'start_samples' | 'suspected_duplicates', number> &
+    Record<'success_rate' | 'oldest_ready_s' | 'last_tick_s' | 'p50_s' | 'p95_s', number | null>) | null;
+  items: ContentCard[];
+  live_channels: string[];
+  channel_limits?: Record<string, number>;
+  require_approval?: boolean;
+  counts?: { total: number; materials: number; calendar: number; attention: number };
+  request_item_id?: string | null;
+  next_history_after?: number | null;
+}
+export interface ContentTarget extends ContentTargetState {
+  delivery_id?: string;
+  upload_ref?: string;
+  provider_ref?: string;
+  expected_visibility?: string;
+  create_attempts?: number;
+  part_refs?: string[];
+  target_id: string;
+  channel: string;
+  connection_id: string;
+  status: string;
+  body: string;
+  frozen?: boolean;
+  time_zone?: string | null;
+  approval_digest?: string;
+  media_override?: string[] | null;
+}
+export interface ContentItem {
+  id: string;
+  rev: number;
+  title: string;
+  body: string;
+  publish_at?: string | null;
+  media_storage_file_ids: string[];
+  targets: ContentTarget[];
+  source?: Record<string, unknown> | null;
+}
+export interface ContentPatch {
+  title?: string;
+  body?: string;
+  campaign?: string;
+  publish_at?: string | null;
+  media_storage_file_ids?: string[];
+  target_changes?: Array<Pick<ContentTarget, 'target_id'> & Partial<Pick<ContentTarget, 'body' | 'publish_at' | 'media_override'>>>;
+}
+export interface ContentPreview {
+  item_id: string;
+  target_id: string;
+  rev: number;
+  text: string;
+  length: number;
+  limit: number;
+  media_file_ids: string[];
+  publish_at?: string | null;
+  time_zone?: string | null;
+  warnings: string[];
+  blockers: string[];
+  approval_digest: string;
+  require_approval: boolean;
+  dry_run: true;
 }

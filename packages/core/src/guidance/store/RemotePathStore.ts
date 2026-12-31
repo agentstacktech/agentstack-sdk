@@ -17,23 +17,38 @@ export class RemotePathStore implements IPathStore {
     private readonly projectId: number,
   ) {}
 
-  loadState(_userId: string, _playbookId: PlaybookId, _playbook?: import('../types/playbookTypes').Playbook): PlaybookStateV2 | null {
+  loadState(
+    _userId: string,
+    _playbookId: PlaybookId,
+    _playbook?: import('../types/playbookTypes').Playbook,
+    _projectId?: number | null,
+  ): PlaybookStateV2 | null {
     throw new Error(DEPRECATED_MSG);
   }
 
-  saveState(_userId: string, _playbookId: PlaybookId, _state: PlaybookStateV2): void {
+  saveState(
+    _userId: string,
+    _playbookId: PlaybookId,
+    _state: PlaybookStateV2,
+    _projectId?: number | null,
+  ): void {
     throw new Error(DEPRECATED_MSG);
   }
 
-  clearState(_userId: string, _playbookId: PlaybookId): void {
+  clearState(_userId: string, _playbookId: PlaybookId, _projectId?: number | null): void {
     throw new Error(DEPRECATED_MSG);
   }
 
-  loadSessionIndex(_userId: string): PathSessionIndex {
+  loadSessionIndex(_userId: string, _projectId?: number | null): PathSessionIndex {
     return { activePlaybookId: null, sessions: [] };
   }
 
-  touchSessionIndex(_userId: string, _entry: PathSessionIndex['sessions'][number]): void {
+  touchSessionIndex(
+    _userId: string,
+    _entry: PathSessionIndex['sessions'][number],
+    _activePlaybookId?: PlaybookId | null,
+    _projectId?: number | null,
+  ): void {
     void this.http;
     void this.projectId;
   }

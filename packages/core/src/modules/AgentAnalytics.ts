@@ -69,6 +69,7 @@ export type AnalyticsSliceName =
   | 'business'
   | 'crm'
   | 'product_events'
+  | 'content'
   | 'bots'
   | 'integrations'
   | 'hosting'
@@ -120,6 +121,17 @@ export interface ProjectAnalyticsSnapshot {
   business?: Record<string, any>;
   crm?: Record<string, any>;
   product_events?: Record<string, any>;
+  content?: {
+    scope: 'hot_queue';
+    created: number;
+    approved: number;
+    accepted: number;
+    delivered: number;
+    public: number;
+    manual: number;
+    clicks: number | null;
+    conversions: number | null;
+  } | null;
   bots?: Record<string, any>;
   integrations?: Record<string, any>;
   hosting?: Record<string, any>;
